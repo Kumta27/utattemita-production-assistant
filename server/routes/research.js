@@ -34,26 +34,33 @@ export function researchRouter(db) {
         for (const video of videos) {
           const { artist, title, parseConfidence } = parseArtistTitle(video.titleRaw, video.channelTitle);
 
+          // fetch_region（この調査回でどちらのリストから見つかったか、事実）は曲ではなくsnapshot側の属性。
+          // 同じ動画がJP/US両方の急上昇に登場することがあるため（Codexレビュー指摘、2026-07-29）。
+          const { regionCategory, source } = guessRegionCategory({
+            titleRaw: video.titleRaw,
+            artist,
+            fetchRegion: regionCode,
+          });
+
           let song = db
             .prepare('SELECT * FROM songs WHERE youtube_video_id = ?')
             .get(video.videoId);
 
           if (!song) {
-            // fetch_region（取得元リスト）と region_category（国内曲/海外英語曲の分類）は別物。
-            // JP急上昇に海外曲、US急上昇に非英語曲が混ざるため、region_categoryは推測に留める。
-            const { regionCategory, source } = guessRegionCategory({
-              titleRaw: video.titleRaw,
-              artist,
-              fetchRegion: regionCode,
-            });
             const insert = db
               .prepare(
                 `INSERT INTO songs
-                  (title, artist, fetch_region, region_category, region_category_source, youtube_video_id, youtube_title_raw)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)`
+                  (title, artist, region_category, region_category_source, youtube_video_id, youtube_title_raw)
+                 VALUES (?, ?, ?, ?, ?, ?)`
               )
-              .run(title, artist, regionCode, regionCategory, source, video.videoId, video.titleRaw);
+              .run(title, artist, regionCategory, source, video.videoId, video.titleRaw);
             song = db.prepare('SELECT * FROM songs WHERE id = ?').get(insert.lastInsertRowid);
+          } else if (song.region_category === 'unclassified' && regionCategory !== 'unclassified') {
+            // 既存曲の分類が未確定で、今回の推測がより具体的なら上書きする（unclassifiedへの後退はしない）。
+            db.prepare(
+              `UPDATE songs SET region_category = ?, region_category_source = ?, updated_at = datetime('now') WHERE id = ?`
+            ).run(regionCategory, source, song.id);
+            song = db.prepare('SELECT * FROM songs WHERE id = ?').get(song.id);
           }
 
           const prevSnapshot = db
@@ -68,11 +75,12 @@ export function researchRouter(db) {
 
           db.prepare(
             `INSERT INTO song_snapshots
-              (research_run_id, song_id, rank_in_trending, view_count, growth_rate, momentum_basis)
-             VALUES (?, ?, ?, ?, ?, ?)`
+              (research_run_id, song_id, fetch_region, rank_in_trending, view_count, growth_rate, momentum_basis)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
           ).run(
             researchRunId,
             song.id,
+            regionCode,
             video.rank,
             video.viewCount,
             growthRate,
@@ -87,7 +95,7 @@ export function researchRouter(db) {
             songId: song.id,
             title: song.title,
             artist: song.artist,
-            fetchRegion: song.fetch_region,
+            fetchRegion: regionCode,
             regionCategory: song.region_category,
             rank: video.rank,
             viewCount: video.viewCount,
@@ -109,10 +117,10 @@ export function researchRouter(db) {
     const rows = db
       .prepare(
         `SELECT
-          s.id AS song_id, s.title, s.artist, s.fetch_region, s.region_category, s.region_category_source,
+          s.id AS song_id, s.title, s.artist, s.region_category, s.region_category_source,
           s.bpm, s.bpm_source, s.key_of, s.key_source, s.genres, s.genre_source,
           s.release_date, s.youtube_video_id,
-          sn.id AS snapshot_id, sn.rank_in_trending, sn.view_count, sn.growth_rate,
+          sn.id AS snapshot_id, sn.fetch_region, sn.rank_in_trending, sn.view_count, sn.growth_rate,
           sn.cover_count_estimated, sn.competition_level,
           sn.post_value_score, sn.valid_data_ratio, sn.missing_ratio,
           sn.recommended_timing, sn.searched_at

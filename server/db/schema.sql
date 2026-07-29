@@ -1,13 +1,14 @@
+-- 注意: このファイルはCREATE TABLE IF NOT EXISTSのみで、既存テーブルへの列追加（ALTER TABLE）は行わない。
+-- スキーマを変更した場合、開発中は`data/utattemita.db`ごと削除してから再作成すること（マイグレーション未実装、Codexレビュー指摘、2026-07-29）。
+
 -- songs: 楽曲マスター（1曲1レコード、調査のたびに増えない）
 CREATE TABLE IF NOT EXISTS songs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
   artist TEXT NOT NULL,
-  -- fetch_region: どちらの急上昇リストから取得したか（事実）。JP急上昇には海外曲、US急上昇には英語以外の曲も混ざるため、
-  -- region_categoryとは別に保持する（Codexレビュー指摘、2026-07-29）。
-  fetch_region TEXT CHECK (fetch_region IN ('JP', 'US')),
-  -- region_category: 「国内曲」「海外英語曲」という合意済みMVPの分類（推測）。fetch_regionから機械的に確定せず、
-  -- 簡易ヒューリスティックで推測した上でunclassifiedを許容し、確実でない場合はMasato確認待ちとする。
+  -- region_category: 「国内曲」「海外英語曲」という合意済みMVPの分類（推測、曲自体の属性）。
+  -- 取得元地域（fetch_region）は同じ曲でもJP/US両方の急上昇に登場しうる調査ごとの属性のためsong_snapshots側に持たせる（Codexレビュー指摘、2026-07-29）。
+  -- 簡易ヒューリスティックで推測した上でunclassifiedを許容し、確実でない場合はMasato確認待ちとする。一度ついた推測は、より確実な推測でのみ上書きする（unclassifiedへの後退はしない）。
   region_category TEXT NOT NULL DEFAULT 'unclassified' CHECK (region_category IN ('domestic', 'overseas_english', 'unclassified')),
   region_category_source TEXT CHECK (region_category_source IN ('heuristic', 'masato_input', 'unknown')),
   release_date TEXT,
@@ -41,6 +42,7 @@ CREATE TABLE IF NOT EXISTS song_snapshots (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   research_run_id INTEGER NOT NULL REFERENCES research_runs(id),
   song_id INTEGER NOT NULL REFERENCES songs(id),
+  fetch_region TEXT CHECK (fetch_region IN ('JP', 'US')), -- この調査回でどちらの急上昇リストから見つかったか（事実）
   rank_in_trending INTEGER,
   view_count INTEGER,
   growth_rate REAL,

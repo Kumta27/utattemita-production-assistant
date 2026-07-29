@@ -41,9 +41,9 @@ export function exportRouter(db) {
     const rows = db
       .prepare(
         `SELECT
-          s.title, s.artist, s.fetch_region, s.region_category, s.region_category_source, s.bpm, s.bpm_source, s.key_of, s.key_source,
+          s.title, s.artist, s.region_category, s.region_category_source, s.bpm, s.bpm_source, s.key_of, s.key_source,
           s.genres, s.genre_source, s.release_date,
-          sn.rank_in_trending, sn.view_count, sn.growth_rate,
+          sn.fetch_region, sn.rank_in_trending, sn.view_count, sn.growth_rate,
           sn.cover_count_estimated, sn.competition_level,
           sn.post_value_score, sn.valid_data_ratio, sn.missing_ratio,
           sn.recommended_timing, sn.searched_at

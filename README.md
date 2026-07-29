@@ -20,6 +20,8 @@ npm run dev
 
 起動後、`http://localhost:3000/api/health` でサーバーとDBの初期化状態、APIキーの読み込み状況を確認できます。
 
+**スキーマを更新した場合**: マイグレーション未実装のため、`data/utattemita.db`（`.db-shm`/`.db-wal`含む）を削除してから起動し直してください。開発中はDBデータを破棄できる前提です。
+
 ## 技術構成
 
 - Node.js + Express（サーバー）
