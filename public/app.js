@@ -16,7 +16,7 @@ const REGION_LABELS = {
 
 const KARAOKE_LABELS = {
   found: 'あり',
-  not_found: '見つからず',
+  search_no_result: '今回は見つからず', // 「存在しない」の断定ではなく検索範囲内で未発見という意味（Codexレビュー指摘、2026-07-29）
   unknown: '未調査',
 };
 
@@ -64,6 +64,11 @@ async function loadResults() {
   for (const row of rows) {
     const tr = document.createElement('tr');
     const genres = row.genres ? JSON.parse(row.genres).map(escapeHtml).join('/') : '(未取得)';
+    // VOCALOID/UTAU判定はジャンルAPIとは根拠が異なる独立属性なので、別枠で分かるように表示する
+    // （Codexレビュー指摘、2026-07-29）。
+    const vocalSynthNote = row.vocal_synth_name
+      ? `<br /><span class="small">VOCALOID/UTAU: ${escapeHtml(row.vocal_synth_name)}（推測）</span>`
+      : '';
     const bpmKey = `${escapeHtml(row.bpm ?? '未取得')} / ${escapeHtml(row.key_of ?? '未取得')}`;
     const score = row.post_value_score != null ? row.post_value_score : '-';
     const ratio = row.valid_data_ratio != null ? `${Math.round(row.valid_data_ratio * 100)}%` : '-';
@@ -89,7 +94,7 @@ async function loadResults() {
       <td>${row.rank_in_trending ?? '-'}</td>
       <td>${row.view_count?.toLocaleString() ?? '-'}</td>
       <td>${bpmKey}</td>
-      <td>${genres}</td>
+      <td>${genres}${vocalSynthNote}</td>
       <td>${row.cover_count_estimated ?? '未調査'} (${row.competition_level ?? '-'})<br /><span class="small">※検索上位10件のサンプルであり全数ではない</span></td>
       <td>${escapeHtml(KARAOKE_LABELS[row.karaoke_available] ?? row.karaoke_available)}</td>
       <td><span class="score">${score}</span> <span class="${ratioClass(row.valid_data_ratio)}">(有効データ${ratio})</span></td>

@@ -1,7 +1,6 @@
 import express from 'express';
 import { fetchTrendingMusic } from '../services/youtube.js';
 import { parseArtistTitle, guessRegionCategory } from '../services/songParser.js';
-import { detectVocalSynth } from '../services/vocalSynth.js';
 
 const REGION_BY_SCOPE = {
   domestic: 'JP',
@@ -37,12 +36,10 @@ export function researchRouter(db) {
 
           // fetch_region（この調査回でどちらのリストから見つかったか、事実）は曲ではなくsnapshot側の属性。
           // 同じ動画がJP/US両方の急上昇に登場することがあるため（Codexレビュー指摘、2026-07-29）。
-          const vocalSynth = detectVocalSynth(video.titleRaw);
           const { regionCategory, source } = guessRegionCategory({
             titleRaw: video.titleRaw,
             artist,
             fetchRegion: regionCode,
-            vocalSynthDetected: vocalSynth.detected,
           });
 
           let song = db
@@ -124,6 +121,7 @@ export function researchRouter(db) {
         `SELECT
           s.id AS song_id, s.title, s.artist, s.region_category, s.region_category_source,
           s.bpm, s.bpm_source, s.key_of, s.key_source, s.genres, s.genre_source,
+          s.vocal_synth_name, s.vocal_synth_source,
           s.karaoke_available, s.karaoke_source,
           s.release_date, s.youtube_video_id,
           sn.id AS snapshot_id, sn.fetch_region, sn.rank_in_trending, sn.view_count, sn.growth_rate,

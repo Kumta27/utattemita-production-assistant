@@ -38,23 +38,17 @@ export function songsRouter(db) {
       }
 
       // VOCALOID/UTAU曲は「feat. 可不」「シャルル/flower」のような表記で検出できることが多く、
-      // #ボカロ ハッシュタグに頼るより網羅性が高い（マサトの指摘、2026-07-29）。既存ジャンルには追記する。
+      // #ボカロ ハッシュタグに頼るより網羅性が高い（マサトの指摘、2026-07-29）。
+      // ジャンル配列とsourceを共有すると「API実測」に誤解されるため、独立列で持つ（Codexレビュー指摘、2026-07-29）。
       const vocalSynth = detectVocalSynth(song.youtube_title_raw);
-      if (vocalSynth.detected) {
-        const existingGenres = genres || [];
-        if (!existingGenres.includes('VOCALOID/UTAU')) {
-          genres = [...existingGenres, 'VOCALOID/UTAU'];
-        }
-        if (genreSource === 'unknown') {
-          genreSource = 'heuristic';
-        }
-      }
 
       db.prepare(
         `UPDATE songs SET
           bpm = ?, bpm_source = ?,
           key_of = ?, key_source = ?,
           genres = ?, genre_source = ?,
+          vocal_synth_name = COALESCE(?, vocal_synth_name),
+          vocal_synth_source = COALESCE(?, vocal_synth_source),
           release_date = ?,
           musicbrainz_id = ?,
           getsongbpm_id = ?,
@@ -67,6 +61,8 @@ export function songsRouter(db) {
         bpmKeyGenre?.keyOf ? 'api_getsongbpm' : 'unknown',
         genres ? JSON.stringify(genres) : null,
         genreSource,
+        vocalSynth.detected ? vocalSynth.matchedName : null,
+        vocalSynth.detected ? 'heuristic' : null,
         releaseInfo?.releaseDate ?? null,
         releaseInfo?.musicbrainzId ?? null,
         bpmKeyGenre?.getsongbpmId ?? null,
@@ -172,9 +168,11 @@ export function songsRouter(db) {
         }
       }
 
+      // 見つからなかった場合も「存在しない」と断定せず「今回の検索範囲では見つからなかった」として扱う
+      // （Codexレビュー指摘、2026-07-29）。外部配布サイトや検索順位外の可能性は排除できないため。
       db.prepare(
         `UPDATE songs SET karaoke_available = ?, karaoke_source = ?, updated_at = datetime('now') WHERE id = ?`
-      ).run(found ? 'found' : 'not_found', found ? source : 'unknown', song.id);
+      ).run(found ? 'found' : 'search_no_result', found ? source : 'unknown', song.id);
 
       res.json({
         song: db.prepare('SELECT * FROM songs WHERE id = ?').get(song.id),
