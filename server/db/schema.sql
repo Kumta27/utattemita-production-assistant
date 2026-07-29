@@ -3,7 +3,13 @@ CREATE TABLE IF NOT EXISTS songs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
   artist TEXT NOT NULL,
-  region_category TEXT NOT NULL CHECK (region_category IN ('domestic', 'overseas_english')),
+  -- fetch_region: どちらの急上昇リストから取得したか（事実）。JP急上昇には海外曲、US急上昇には英語以外の曲も混ざるため、
+  -- region_categoryとは別に保持する（Codexレビュー指摘、2026-07-29）。
+  fetch_region TEXT CHECK (fetch_region IN ('JP', 'US')),
+  -- region_category: 「国内曲」「海外英語曲」という合意済みMVPの分類（推測）。fetch_regionから機械的に確定せず、
+  -- 簡易ヒューリスティックで推測した上でunclassifiedを許容し、確実でない場合はMasato確認待ちとする。
+  region_category TEXT NOT NULL DEFAULT 'unclassified' CHECK (region_category IN ('domestic', 'overseas_english', 'unclassified')),
+  region_category_source TEXT CHECK (region_category_source IN ('heuristic', 'masato_input', 'unknown')),
   release_date TEXT,
   bpm REAL,
   bpm_source TEXT CHECK (bpm_source IN ('api_getsongbpm', 'masato_input', 'unknown')),

@@ -1,6 +1,6 @@
 import express from 'express';
 import { fetchTrendingMusic } from '../services/youtube.js';
-import { parseArtistTitle } from '../services/songParser.js';
+import { parseArtistTitle, guessRegionCategory } from '../services/songParser.js';
 
 const REGION_BY_SCOPE = {
   domestic: 'JP',
@@ -39,12 +39,20 @@ export function researchRouter(db) {
             .get(video.videoId);
 
           if (!song) {
+            // fetch_region（取得元リスト）と region_category（国内曲/海外英語曲の分類）は別物。
+            // JP急上昇に海外曲、US急上昇に非英語曲が混ざるため、region_categoryは推測に留める。
+            const { regionCategory, source } = guessRegionCategory({
+              titleRaw: video.titleRaw,
+              artist,
+              fetchRegion: regionCode,
+            });
             const insert = db
               .prepare(
-                `INSERT INTO songs (title, artist, region_category, youtube_video_id, youtube_title_raw)
-                 VALUES (?, ?, ?, ?, ?)`
+                `INSERT INTO songs
+                  (title, artist, fetch_region, region_category, region_category_source, youtube_video_id, youtube_title_raw)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`
               )
-              .run(title, artist, singleScope, video.videoId, video.titleRaw);
+              .run(title, artist, regionCode, regionCategory, source, video.videoId, video.titleRaw);
             song = db.prepare('SELECT * FROM songs WHERE id = ?').get(insert.lastInsertRowid);
           }
 
@@ -79,7 +87,8 @@ export function researchRouter(db) {
             songId: song.id,
             title: song.title,
             artist: song.artist,
-            regionCategory: singleScope,
+            fetchRegion: song.fetch_region,
+            regionCategory: song.region_category,
             rank: video.rank,
             viewCount: video.viewCount,
             growthRate,
@@ -100,7 +109,7 @@ export function researchRouter(db) {
     const rows = db
       .prepare(
         `SELECT
-          s.id AS song_id, s.title, s.artist, s.region_category,
+          s.id AS song_id, s.title, s.artist, s.fetch_region, s.region_category, s.region_category_source,
           s.bpm, s.bpm_source, s.key_of, s.key_source, s.genres, s.genre_source,
           s.release_date, s.youtube_video_id,
           sn.id AS snapshot_id, sn.rank_in_trending, sn.view_count, sn.growth_rate,

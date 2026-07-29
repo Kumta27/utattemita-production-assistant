@@ -8,6 +8,24 @@ const STATUS_LABELS = {
   passed: '見送り',
 };
 
+const REGION_LABELS = {
+  domestic: '国内',
+  overseas_english: '海外英語',
+  unclassified: '未分類',
+};
+
+// 外部由来の文字列（曲名・アーティスト名・メモ等）をinnerHTMLへ直接埋め込むと、
+// タイトルにHTML/スクリプトが含まれていた場合に予期しない実行が起きうる（Codexレビュー指摘、2026-07-29）。
+function escapeHtml(value) {
+  if (value == null) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function ratioClass(ratio) {
   if (ratio == null) return '';
   if (ratio < 0.4) return 'ratio-low';
@@ -39,22 +57,24 @@ async function loadResults() {
 
   for (const row of rows) {
     const tr = document.createElement('tr');
-    const genres = row.genres ? JSON.parse(row.genres).join('/') : '(未取得)';
-    const bpmKey = `${row.bpm ?? '未取得'} / ${row.key_of ?? '未取得'}`;
+    const genres = row.genres ? JSON.parse(row.genres).map(escapeHtml).join('/') : '(未取得)';
+    const bpmKey = `${escapeHtml(row.bpm ?? '未取得')} / ${escapeHtml(row.key_of ?? '未取得')}`;
     const score = row.post_value_score != null ? row.post_value_score : '-';
     const ratio = row.valid_data_ratio != null ? `${Math.round(row.valid_data_ratio * 100)}%` : '-';
+    const regionLabel = REGION_LABELS[row.region_category] ?? row.region_category;
 
     tr.innerHTML = `
-      <td>${row.title}<br /><span class="small">${row.artist}</span></td>
-      <td>${row.region_category === 'domestic' ? '国内' : '海外英語'}</td>
+      <td>${escapeHtml(row.title)}<br /><span class="small">${escapeHtml(row.artist)}</span></td>
+      <td>${regionLabel}${row.region_category === 'unclassified' ? '<br /><span class="small">要確認</span>' : ''}</td>
       <td>${row.rank_in_trending ?? '-'}</td>
       <td>${row.view_count?.toLocaleString() ?? '-'}</td>
       <td>${bpmKey}</td>
       <td>${genres}</td>
-      <td>${row.cover_count_estimated ?? '未調査'} (${row.competition_level ?? '-'})</td>
+      <td>${row.cover_count_estimated ?? '未調査'} (${row.competition_level ?? '-'})<br /><span class="small">※検索上位10件のサンプルであり全数ではない</span></td>
       <td><span class="score">${score}</span> <span class="${ratioClass(row.valid_data_ratio)}">(有効データ${ratio})</span></td>
       <td>
-        <button data-action="analyze" data-song-id="${row.song_id}">詳しく分析</button><br />
+        <button data-action="analyze" data-song-id="${row.song_id}">詳しく分析</button>
+        <div class="small analyze-error" data-song-id="${row.song_id}"></div>
         <select data-action="status" data-song-id="${row.song_id}" class="status-select">
           <option value="">候補に保存...</option>
           ${Object.entries(STATUS_LABELS).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}
@@ -65,14 +85,28 @@ async function loadResults() {
   }
 }
 
+async function postAndCheck(url, stepLabel) {
+  const res = await fetch(url, { method: 'POST' });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(`${stepLabel}に失敗: ${data.error ?? res.status}`);
+  }
+  return res.json();
+}
+
 async function analyzeSong(songId, buttonEl) {
+  const errorEl = document.querySelector(`.analyze-error[data-song-id="${songId}"]`);
+  errorEl.textContent = '';
   buttonEl.disabled = true;
   buttonEl.textContent = '分析中...';
   try {
-    await fetch(`/api/songs/${songId}/enrich`, { method: 'POST' });
-    await fetch(`/api/songs/${songId}/cover-research`, { method: 'POST' });
-    await fetch(`/api/songs/${songId}/score`, { method: 'POST' });
+    await postAndCheck(`/api/songs/${songId}/enrich`, 'BPM/キー/ジャンル取得');
+    await postAndCheck(`/api/songs/${songId}/cover-research`, 'カバー動画リサーチ');
+    await postAndCheck(`/api/songs/${songId}/score`, 'スコア計算');
     await loadResults();
+  } catch (err) {
+    errorEl.textContent = err.message;
+    errorEl.style.color = '#b00';
   } finally {
     buttonEl.disabled = false;
     buttonEl.textContent = '詳しく分析';
@@ -97,10 +131,10 @@ async function loadCandidates() {
   for (const row of rows) {
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td>${row.title}<br /><span class="small">${row.artist}</span></td>
-      <td>${STATUS_LABELS[row.status] ?? row.status}</td>
-      <td>${row.memo ?? ''}</td>
-      <td class="small">${row.updated_at}</td>
+      <td>${escapeHtml(row.title)}<br /><span class="small">${escapeHtml(row.artist)}</span></td>
+      <td>${escapeHtml(STATUS_LABELS[row.status] ?? row.status)}</td>
+      <td>${escapeHtml(row.memo ?? '')}</td>
+      <td class="small">${escapeHtml(row.updated_at)}</td>
     `;
     tbody.appendChild(tr);
   }
