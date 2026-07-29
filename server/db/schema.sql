@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS songs (
   genre_source TEXT CHECK (genre_source IN ('api_getsongbpm', 'api_musicbrainz', 'masato_input', 'unknown')),
   related_work_tags TEXT, -- JSON配列文字列（アニメ・ドラマ等タイアップ）
   related_work_source TEXT CHECK (related_work_source IN ('ai_estimated', 'masato_input', 'unknown')),
-  youtube_video_id TEXT,
+  youtube_video_id TEXT UNIQUE,
+  youtube_title_raw TEXT, -- YouTube動画タイトルの生データ（artist/title分割は推測のため参照用に保持）
   musicbrainz_id TEXT,
   getsongbpm_id TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
