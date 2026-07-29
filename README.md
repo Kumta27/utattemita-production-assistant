@@ -6,7 +6,7 @@
 
 ## Status
 
-Phase 0（データソースの技術的実現性調査）完了。Phase 1（MVP開発）着手中。サーバー・DBの土台が動作確認済みです。
+Phase 1 MVP完成（Ver.1.0）。詳細な変更履歴は [CHANGELOG.md](./CHANGELOG.md) を参照。マージのたびにバージョンを上げ、CHANGELOGへ追記する運用。
 
 ## セットアップ
 
