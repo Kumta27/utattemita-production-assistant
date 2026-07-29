@@ -33,6 +33,9 @@ export function guessRegionCategory({ titleRaw, artist, fetchRegion }) {
   if (fetchRegion === 'JP' && hasJapanese) {
     return { regionCategory: 'domestic', source: 'heuristic' };
   }
+  // VOCALOID/UTAU検出はdomestic判定の根拠にしない。VOCALOID/UTAU自体は日本発の文化だが、
+  // 海外の制作者による英語VOCALOID曲も実在するため「音源を検出した」ことは国内曲の証拠にならない
+  // （Codexレビュー指摘、2026-07-29）。VOCALOID/UTAUは独立した属性として別に保持する。
   // overseas_englishへの自動確定は行わない。英語かどうかはASCII文字の有無だけでは判断できないため、
   // US急上昇の曲も含めて確信が持てない場合はunclassifiedとし、Masato確認に委ねる。
   return { regionCategory: 'unclassified', source: 'unknown' };

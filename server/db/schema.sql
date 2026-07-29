@@ -16,10 +16,21 @@ CREATE TABLE IF NOT EXISTS songs (
   bpm_source TEXT CHECK (bpm_source IN ('api_getsongbpm', 'masato_input', 'unknown')),
   key_of TEXT,
   key_source TEXT CHECK (key_source IN ('api_getsongbpm', 'masato_input', 'unknown')),
-  genres TEXT, -- JSON配列文字列
+  genres TEXT, -- JSON配列文字列（GetSongBPM/MusicBrainz/Masato入力のみ。VOCALOID/UTAU判定は根拠が異なるため別列で持つ）
   genre_source TEXT CHECK (genre_source IN ('api_getsongbpm', 'api_musicbrainz', 'masato_input', 'unknown')),
   related_work_tags TEXT, -- JSON配列文字列（アニメ・ドラマ等タイアップ）
   related_work_source TEXT CHECK (related_work_source IN ('ai_estimated', 'masato_input', 'unknown')),
+  -- vocal_synth_name: 検出した音源名（例: flower、可不）。ジャンル配列と混ぜるとsourceが1つに潰れて
+  -- 「API実測」と誤解されるため独立列にする（Codexレビュー指摘、2026-07-29）。国内/海外分類の根拠にはしない
+  -- （VOCALOID/UTAUは日本発の文化だが海外制作者の英語曲も実在するため）。
+  vocal_synth_name TEXT,
+  vocal_synth_source TEXT CHECK (vocal_synth_source IN ('heuristic', 'masato_input', 'unknown')),
+  -- karaoke_available: カラオケ/オフボーカル音源の有無。歌ってみた制作の実務的な前提条件のため
+  -- BPM/キーと同様、曲自体の安定した性質としてsongs側に持つ（マサトの指摘、2026-07-29）。
+  -- 'search_no_result'は「存在しないと確認できた」ではなく「今回の検索範囲では見つからなかった」の意味
+  -- （Codexレビュー指摘、2026-07-29）。
+  karaoke_available TEXT DEFAULT 'unknown' CHECK (karaoke_available IN ('found', 'search_no_result', 'unknown')),
+  karaoke_source TEXT CHECK (karaoke_source IN ('description_mention', 'video_search', 'masato_input', 'unknown')),
   youtube_video_id TEXT UNIQUE,
   youtube_title_raw TEXT, -- YouTube動画タイトルの生データ（artist/title分割は推測のため参照用に保持）
   musicbrainz_id TEXT,

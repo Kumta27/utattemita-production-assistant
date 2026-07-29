@@ -1,8 +1,10 @@
 import express from 'express';
 import { lookupBpmKeyGenre } from '../services/getsongbpm.js';
 import { lookupReleaseInfo, lookupGenreTags } from '../services/musicbrainz.js';
-import { searchCoverVideos, getVideoStatistics } from '../services/youtube.js';
+import { searchCoverVideos, getVideoStatistics, searchKaraokeVideos, getVideoSnippet } from '../services/youtube.js';
 import { computePostValueScore } from '../services/scoring.js';
+import { detectVocalSynth } from '../services/vocalSynth.js';
+import { descriptionMentionsKaraoke } from '../services/karaokeDetection.js';
 
 export function songsRouter(db) {
   const router = express.Router();
@@ -35,11 +37,18 @@ export function songsRouter(db) {
         }
       }
 
+      // VOCALOID/UTAU曲は「feat. 可不」「シャルル/flower」のような表記で検出できることが多く、
+      // #ボカロ ハッシュタグに頼るより網羅性が高い（マサトの指摘、2026-07-29）。
+      // ジャンル配列とsourceを共有すると「API実測」に誤解されるため、独立列で持つ（Codexレビュー指摘、2026-07-29）。
+      const vocalSynth = detectVocalSynth(song.youtube_title_raw);
+
       db.prepare(
         `UPDATE songs SET
           bpm = ?, bpm_source = ?,
           key_of = ?, key_source = ?,
           genres = ?, genre_source = ?,
+          vocal_synth_name = COALESCE(?, vocal_synth_name),
+          vocal_synth_source = COALESCE(?, vocal_synth_source),
           release_date = ?,
           musicbrainz_id = ?,
           getsongbpm_id = ?,
@@ -52,6 +61,8 @@ export function songsRouter(db) {
         bpmKeyGenre?.keyOf ? 'api_getsongbpm' : 'unknown',
         genres ? JSON.stringify(genres) : null,
         genreSource,
+        vocalSynth.detected ? vocalSynth.matchedName : null,
+        vocalSynth.detected ? 'heuristic' : null,
         releaseInfo?.releaseDate ?? null,
         releaseInfo?.musicbrainzId ?? null,
         bpmKeyGenre?.getsongbpmId ?? null,
@@ -123,6 +134,50 @@ export function songsRouter(db) {
 
       const updated = db.prepare('SELECT * FROM song_snapshots WHERE id = ?').get(latestSnapshot.id);
       res.json({ snapshot: updated, coverVideos: covers.map((c) => ({ ...c, viewCount: stats[c.videoId] ?? 0 })) });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // カラオケ/オフボーカル音源の有無を調査する。①元動画の概要欄の記載 ②別動画としての検索、の2通りで確認する
+  // （マサトの指摘、2026-07-29）。投稿価値スコアには今のところ組み込まず、表示のみ。
+  router.post('/:id/karaoke-research', async (req, res) => {
+    const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(req.params.id);
+    if (!song) {
+      return res.status(404).json({ error: 'song not found' });
+    }
+
+    try {
+      let found = false;
+      let source = 'unknown';
+
+      if (song.youtube_video_id) {
+        const snippet = await getVideoSnippet(song.youtube_video_id);
+        if (snippet && descriptionMentionsKaraoke(snippet.description)) {
+          found = true;
+          source = 'description_mention';
+        }
+      }
+
+      let karaokeVideos = [];
+      if (!found) {
+        karaokeVideos = await searchKaraokeVideos(song.title, song.artist, 5);
+        if (karaokeVideos.length > 0) {
+          found = true;
+          source = 'video_search';
+        }
+      }
+
+      // 見つからなかった場合も「存在しない」と断定せず「今回の検索範囲では見つからなかった」として扱う
+      // （Codexレビュー指摘、2026-07-29）。外部配布サイトや検索順位外の可能性は排除できないため。
+      db.prepare(
+        `UPDATE songs SET karaoke_available = ?, karaoke_source = ?, updated_at = datetime('now') WHERE id = ?`
+      ).run(found ? 'found' : 'search_no_result', found ? source : 'unknown', song.id);
+
+      res.json({
+        song: db.prepare('SELECT * FROM songs WHERE id = ?').get(song.id),
+        karaokeVideos,
+      });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
