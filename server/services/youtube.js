@@ -43,13 +43,14 @@ export async function searchCoverVideos(songTitle, artist, maxResults = 10) {
     throw new Error('YOUTUBE_API_KEY is not set');
   }
 
+  // order=viewCountだと「関連性」より「再生数」が優先され、無関係な公式高再生動画が
+  // 紛れ込むことが実データで判明したため、order=relevance（既定）を使う。
   const url = new URL('https://www.googleapis.com/youtube/v3/search');
   url.searchParams.set('part', 'snippet');
   url.searchParams.set('q', `${artist} ${songTitle} 歌ってみた`);
   url.searchParams.set('type', 'video');
   url.searchParams.set('videoCategoryId', MUSIC_CATEGORY_ID);
-  url.searchParams.set('order', 'viewCount');
-  url.searchParams.set('maxResults', String(maxResults));
+  url.searchParams.set('maxResults', String(Math.min(maxResults * 3, 50))); // フィルタで減る分、多めに取得
   url.searchParams.set('key', apiKey);
 
   const res = await fetch(url);
@@ -59,10 +60,46 @@ export async function searchCoverVideos(songTitle, artist, maxResults = 10) {
     throw new Error(`YouTube API error: ${data.error.message}`);
   }
 
-  return (data.items || []).map((item) => ({
+  // 「歌ってみた」文脈の動画かどうかをタイトルで最終フィルタ（公式MV等の誤ヒットを除外）。
+  const COVER_KEYWORDS = ['歌ってみた', 'cover', 'covered by', 'カバー'];
+  const items = (data.items || [])
+    .filter((item) => {
+      const title = item.snippet.title.toLowerCase();
+      return COVER_KEYWORDS.some((kw) => title.includes(kw.toLowerCase()));
+    })
+    .slice(0, maxResults);
+
+  return items.map((item) => ({
     videoId: item.id.videoId,
     title: item.snippet.title,
     channelTitle: item.snippet.channelTitle,
     publishedAt: item.snippet.publishedAt,
   }));
+}
+
+// videos.list(part=statistics)はID指定なら1unitで最大50件までまとめて取れる。
+export async function getVideoStatistics(videoIds) {
+  if (videoIds.length === 0) return {};
+  const apiKey = process.env.YOUTUBE_API_KEY;
+  if (!apiKey) {
+    throw new Error('YOUTUBE_API_KEY is not set');
+  }
+
+  const url = new URL('https://www.googleapis.com/youtube/v3/videos');
+  url.searchParams.set('part', 'statistics');
+  url.searchParams.set('id', videoIds.join(','));
+  url.searchParams.set('key', apiKey);
+
+  const res = await fetch(url);
+  const data = await res.json();
+
+  if (data.error) {
+    throw new Error(`YouTube API error: ${data.error.message}`);
+  }
+
+  const byId = {};
+  for (const item of data.items || []) {
+    byId[item.id] = Number(item.statistics?.viewCount ?? 0);
+  }
+  return byId;
 }
