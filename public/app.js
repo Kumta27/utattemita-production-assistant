@@ -14,6 +14,12 @@ const REGION_LABELS = {
   unclassified: '未分類',
 };
 
+const KARAOKE_LABELS = {
+  found: 'あり',
+  not_found: '見つからず',
+  unknown: '未調査',
+};
+
 // 外部由来の文字列（曲名・アーティスト名・メモ等）をinnerHTMLへ直接埋め込むと、
 // タイトルにHTML/スクリプトが含まれていた場合に予期しない実行が起きうる（Codexレビュー指摘、2026-07-29）。
 function escapeHtml(value) {
@@ -85,6 +91,7 @@ async function loadResults() {
       <td>${bpmKey}</td>
       <td>${genres}</td>
       <td>${row.cover_count_estimated ?? '未調査'} (${row.competition_level ?? '-'})<br /><span class="small">※検索上位10件のサンプルであり全数ではない</span></td>
+      <td>${escapeHtml(KARAOKE_LABELS[row.karaoke_available] ?? row.karaoke_available)}</td>
       <td><span class="score">${score}</span> <span class="${ratioClass(row.valid_data_ratio)}">(有効データ${ratio})</span></td>
       <td>
         <button data-action="analyze" data-song-id="${row.song_id}">詳しく分析</button>
@@ -116,6 +123,7 @@ async function analyzeSong(songId, buttonEl) {
   try {
     await postAndCheck(`/api/songs/${songId}/enrich`, 'BPM/キー/ジャンル取得');
     await postAndCheck(`/api/songs/${songId}/cover-research`, 'カバー動画リサーチ');
+    await postAndCheck(`/api/songs/${songId}/karaoke-research`, 'カラオケ音源調査');
     await postAndCheck(`/api/songs/${songId}/score`, 'スコア計算');
     await loadResults();
   } catch (err) {

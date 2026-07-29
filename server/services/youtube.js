@@ -77,6 +77,65 @@ export async function searchCoverVideos(songTitle, artist, maxResults = 10) {
   }));
 }
 
+// カラオケ/オフボーカル音源の検索用（歌ってみた検索と同じく100unit/回）。
+export async function searchKaraokeVideos(songTitle, artist, maxResults = 10) {
+  const apiKey = process.env.YOUTUBE_API_KEY;
+  if (!apiKey) {
+    throw new Error('YOUTUBE_API_KEY is not set');
+  }
+
+  const url = new URL('https://www.googleapis.com/youtube/v3/search');
+  url.searchParams.set('part', 'snippet');
+  url.searchParams.set('q', `${artist} ${songTitle} カラオケ オフボーカル instrumental`);
+  url.searchParams.set('type', 'video');
+  url.searchParams.set('maxResults', String(Math.min(maxResults * 3, 50)));
+  url.searchParams.set('key', apiKey);
+
+  const res = await fetch(url);
+  const data = await res.json();
+
+  if (data.error) {
+    throw new Error(`YouTube API error: ${data.error.message}`);
+  }
+
+  const KARAOKE_KEYWORDS = ['カラオケ', 'オフボーカル', 'off vocal', 'off-vocal', 'instrumental'];
+  const items = (data.items || [])
+    .filter((item) => {
+      const title = item.snippet.title.toLowerCase();
+      return KARAOKE_KEYWORDS.some((kw) => title.includes(kw.toLowerCase()));
+    })
+    .slice(0, maxResults);
+
+  return items.map((item) => ({
+    videoId: item.id.videoId,
+    title: item.snippet.title,
+    channelTitle: item.snippet.channelTitle,
+  }));
+}
+
+// 元動画の概要欄に「オフボーカルはこちら」等の記載がないか確認する用（1件1unitと安価）。
+export async function getVideoSnippet(videoId) {
+  const apiKey = process.env.YOUTUBE_API_KEY;
+  if (!apiKey) {
+    throw new Error('YOUTUBE_API_KEY is not set');
+  }
+
+  const url = new URL('https://www.googleapis.com/youtube/v3/videos');
+  url.searchParams.set('part', 'snippet');
+  url.searchParams.set('id', videoId);
+  url.searchParams.set('key', apiKey);
+
+  const res = await fetch(url);
+  const data = await res.json();
+
+  if (data.error) {
+    throw new Error(`YouTube API error: ${data.error.message}`);
+  }
+
+  const item = data.items?.[0];
+  return item ? { description: item.snippet.description || '' } : null;
+}
+
 // videos.list(part=statistics)はID指定なら1unitで最大50件までまとめて取れる。
 export async function getVideoStatistics(videoIds) {
   if (videoIds.length === 0) return {};

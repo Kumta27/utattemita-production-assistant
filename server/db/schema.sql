@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS songs (
   genre_source TEXT CHECK (genre_source IN ('api_getsongbpm', 'api_musicbrainz', 'heuristic', 'masato_input', 'unknown')),
   related_work_tags TEXT, -- JSON配列文字列（アニメ・ドラマ等タイアップ）
   related_work_source TEXT CHECK (related_work_source IN ('ai_estimated', 'masato_input', 'unknown')),
+  -- karaoke_available: カラオケ/オフボーカル音源の有無。歌ってみた制作の実務的な前提条件のため
+  -- BPM/キーと同様、曲自体の安定した性質としてsongs側に持つ（マサトの指摘、2026-07-29）。
+  karaoke_available TEXT DEFAULT 'unknown' CHECK (karaoke_available IN ('found', 'not_found', 'unknown')),
+  karaoke_source TEXT CHECK (karaoke_source IN ('description_mention', 'video_search', 'masato_input', 'unknown')),
   youtube_video_id TEXT UNIQUE,
   youtube_title_raw TEXT, -- YouTube動画タイトルの生データ（artist/title分割は推測のため参照用に保持）
   musicbrainz_id TEXT,

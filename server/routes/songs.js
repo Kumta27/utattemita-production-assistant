@@ -1,9 +1,10 @@
 import express from 'express';
 import { lookupBpmKeyGenre } from '../services/getsongbpm.js';
 import { lookupReleaseInfo, lookupGenreTags } from '../services/musicbrainz.js';
-import { searchCoverVideos, getVideoStatistics } from '../services/youtube.js';
+import { searchCoverVideos, getVideoStatistics, searchKaraokeVideos, getVideoSnippet } from '../services/youtube.js';
 import { computePostValueScore } from '../services/scoring.js';
 import { detectVocalSynth } from '../services/vocalSynth.js';
+import { descriptionMentionsKaraoke } from '../services/karaokeDetection.js';
 
 export function songsRouter(db) {
   const router = express.Router();
@@ -137,6 +138,48 @@ export function songsRouter(db) {
 
       const updated = db.prepare('SELECT * FROM song_snapshots WHERE id = ?').get(latestSnapshot.id);
       res.json({ snapshot: updated, coverVideos: covers.map((c) => ({ ...c, viewCount: stats[c.videoId] ?? 0 })) });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // カラオケ/オフボーカル音源の有無を調査する。①元動画の概要欄の記載 ②別動画としての検索、の2通りで確認する
+  // （マサトの指摘、2026-07-29）。投稿価値スコアには今のところ組み込まず、表示のみ。
+  router.post('/:id/karaoke-research', async (req, res) => {
+    const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(req.params.id);
+    if (!song) {
+      return res.status(404).json({ error: 'song not found' });
+    }
+
+    try {
+      let found = false;
+      let source = 'unknown';
+
+      if (song.youtube_video_id) {
+        const snippet = await getVideoSnippet(song.youtube_video_id);
+        if (snippet && descriptionMentionsKaraoke(snippet.description)) {
+          found = true;
+          source = 'description_mention';
+        }
+      }
+
+      let karaokeVideos = [];
+      if (!found) {
+        karaokeVideos = await searchKaraokeVideos(song.title, song.artist, 5);
+        if (karaokeVideos.length > 0) {
+          found = true;
+          source = 'video_search';
+        }
+      }
+
+      db.prepare(
+        `UPDATE songs SET karaoke_available = ?, karaoke_source = ?, updated_at = datetime('now') WHERE id = ?`
+      ).run(found ? 'found' : 'not_found', found ? source : 'unknown', song.id);
+
+      res.json({
+        song: db.prepare('SELECT * FROM songs WHERE id = ?').get(song.id),
+        karaokeVideos,
+      });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }

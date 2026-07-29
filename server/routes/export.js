@@ -12,6 +12,8 @@ const COLUMNS = [
   'key_source',
   'genres',
   'genre_source',
+  'karaoke_available',
+  'karaoke_source',
   'release_date',
   'rank_in_trending',
   'view_count',
@@ -42,7 +44,7 @@ export function exportRouter(db) {
       .prepare(
         `SELECT
           s.title, s.artist, s.region_category, s.region_category_source, s.bpm, s.bpm_source, s.key_of, s.key_source,
-          s.genres, s.genre_source, s.release_date,
+          s.genres, s.genre_source, s.karaoke_available, s.karaoke_source, s.release_date,
           sn.fetch_region, sn.rank_in_trending, sn.view_count, sn.growth_rate,
           sn.cover_count_estimated, sn.competition_level,
           sn.post_value_score, sn.valid_data_ratio, sn.missing_ratio,

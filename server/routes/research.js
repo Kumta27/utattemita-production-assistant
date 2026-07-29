@@ -124,6 +124,7 @@ export function researchRouter(db) {
         `SELECT
           s.id AS song_id, s.title, s.artist, s.region_category, s.region_category_source,
           s.bpm, s.bpm_source, s.key_of, s.key_source, s.genres, s.genre_source,
+          s.karaoke_available, s.karaoke_source,
           s.release_date, s.youtube_video_id,
           sn.id AS snapshot_id, sn.fetch_region, sn.rank_in_trending, sn.view_count, sn.growth_rate,
           sn.cover_count_estimated, sn.competition_level,
