@@ -63,11 +63,13 @@ export function researchRouter(db) {
             song = db.prepare('SELECT * FROM songs WHERE id = ?').get(song.id);
           }
 
+          // JP順位とUS順位は別の母集団なので比較できない。同じfetch_regionの前回snapshotのみと比較する
+          // （Codexレビュー指摘、2026-07-29）。
           const prevSnapshot = db
             .prepare(
-              `SELECT * FROM song_snapshots WHERE song_id = ? ORDER BY searched_at DESC LIMIT 1`
+              `SELECT * FROM song_snapshots WHERE song_id = ? AND fetch_region = ? ORDER BY searched_at DESC LIMIT 1`
             )
-            .get(song.id);
+            .get(song.id, regionCode);
 
           const growthRate = prevSnapshot?.view_count
             ? (video.viewCount - prevSnapshot.view_count) / prevSnapshot.view_count

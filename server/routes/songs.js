@@ -72,6 +72,24 @@ export function songsRouter(db) {
     }
   });
 
+  // Masatoが国内曲/海外英語曲を手動で確定する（ヒューリスティックで自信が持てなかった場合の解消手段）。
+  router.post('/:id/region-category', (req, res) => {
+    const { regionCategory } = req.body;
+    if (!['domestic', 'overseas_english'].includes(regionCategory)) {
+      return res.status(400).json({ error: "regionCategory must be 'domestic' or 'overseas_english'" });
+    }
+    const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(req.params.id);
+    if (!song) {
+      return res.status(404).json({ error: 'song not found' });
+    }
+
+    db.prepare(
+      `UPDATE songs SET region_category = ?, region_category_source = 'masato_input', updated_at = datetime('now') WHERE id = ?`
+    ).run(regionCategory, song.id);
+
+    res.json(db.prepare('SELECT * FROM songs WHERE id = ?').get(song.id));
+  });
+
   // カバー動画（歌ってみた需要・競合状況）を検索し、最新のsnapshotに反映する。
   // search.listは100unit/回と高コストなので、呼び出し側（画面）で上位候補のみに絞ること。
   router.post('/:id/cover-research', async (req, res) => {
@@ -129,7 +147,11 @@ export function songsRouter(db) {
       .prepare('SELECT * FROM research_runs WHERE id = ?')
       .get(latestSnapshot.research_run_id);
 
-    const result = computePostValueScore(latestSnapshot, researchRun.top_n, allSnapshots);
+    // JP順位とUS順位は別の母集団なので、持続性（順位の安定性）はfetch_regionが揃っている
+    // snapshotだけで判定する（Codexレビュー指摘、2026-07-29）。
+    const sameRegionSnapshots = allSnapshots.filter((s) => s.fetch_region === latestSnapshot.fetch_region);
+
+    const result = computePostValueScore(latestSnapshot, researchRun.top_n, sameRegionSnapshots);
 
     db.prepare(
       `UPDATE song_snapshots SET

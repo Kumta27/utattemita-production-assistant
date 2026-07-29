@@ -62,10 +62,24 @@ async function loadResults() {
     const score = row.post_value_score != null ? row.post_value_score : '-';
     const ratio = row.valid_data_ratio != null ? `${Math.round(row.valid_data_ratio * 100)}%` : '-';
     const regionLabel = REGION_LABELS[row.region_category] ?? row.region_category;
+    // ヒューリスティックによる推測はまだMasato未確認なので、確定値と見た目で区別する（Codexレビュー指摘、2026-07-29）。
+    const regionNote =
+      row.region_category === 'unclassified'
+        ? '<br /><span class="small">要確認</span>'
+        : row.region_category_source === 'heuristic'
+          ? '<br /><span class="small">（推測）</span>'
+          : '';
 
     tr.innerHTML = `
       <td>${escapeHtml(row.title)}<br /><span class="small">${escapeHtml(row.artist)}</span></td>
-      <td>${regionLabel}${row.region_category === 'unclassified' ? '<br /><span class="small">要確認</span>' : ''}</td>
+      <td>
+        ${regionLabel}${regionNote}<br />
+        <select data-action="region" data-song-id="${row.song_id}" class="status-select">
+          <option value="">国内/海外英語を確定...</option>
+          <option value="domestic">国内</option>
+          <option value="overseas_english">海外英語</option>
+        </select>
+      </td>
       <td>${row.rank_in_trending ?? '-'}</td>
       <td>${row.view_count?.toLocaleString() ?? '-'}</td>
       <td>${bpmKey}</td>
@@ -113,6 +127,15 @@ async function analyzeSong(songId, buttonEl) {
   }
 }
 
+async function saveRegionCategory(songId, regionCategory) {
+  await fetch(`/api/songs/${songId}/region-category`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ regionCategory }),
+  });
+  await loadResults();
+}
+
 async function saveCandidateStatus(songId, status) {
   await fetch('/api/candidates', {
     method: 'POST',
@@ -152,6 +175,9 @@ document.querySelector('#resultsTable tbody').addEventListener('click', (e) => {
 document.querySelector('#resultsTable tbody').addEventListener('change', (e) => {
   if (e.target.dataset.action === 'status' && e.target.value) {
     saveCandidateStatus(e.target.dataset.songId, e.target.value);
+  }
+  if (e.target.dataset.action === 'region' && e.target.value) {
+    saveRegionCategory(e.target.dataset.songId, e.target.value);
   }
 });
 
