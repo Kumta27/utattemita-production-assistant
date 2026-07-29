@@ -26,11 +26,16 @@ export function parseArtistTitle(titleRaw, channelTitle) {
 // のときだけdomesticとし、それ以外はすべてunclassifiedとしてMasato確認に委ねる。
 const JAPANESE_CHAR_PATTERN = /[぀-ゟ゠-ヿ一-龯]/; // ひらがな/カタカナ/漢字
 
-export function guessRegionCategory({ titleRaw, artist, fetchRegion }) {
+export function guessRegionCategory({ titleRaw, artist, fetchRegion, vocalSynthDetected = false }) {
   const combined = `${titleRaw} ${artist}`;
   const hasJapanese = JAPANESE_CHAR_PATTERN.test(combined);
 
   if (fetchRegion === 'JP' && hasJapanese) {
+    return { regionCategory: 'domestic', source: 'heuristic' };
+  }
+  // VOCALOID/UTAU曲はタイトルが英語表記だけでも日本発の楽曲であることがほとんどのため、
+  // 音源名を検出できた場合はdomesticの根拠として使う（マサトの指摘、2026-07-29）。
+  if (vocalSynthDetected) {
     return { regionCategory: 'domestic', source: 'heuristic' };
   }
   // overseas_englishへの自動確定は行わない。英語かどうかはASCII文字の有無だけでは判断できないため、

@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS songs (
   key_of TEXT,
   key_source TEXT CHECK (key_source IN ('api_getsongbpm', 'masato_input', 'unknown')),
   genres TEXT, -- JSON配列文字列
-  genre_source TEXT CHECK (genre_source IN ('api_getsongbpm', 'api_musicbrainz', 'masato_input', 'unknown')),
+  genre_source TEXT CHECK (genre_source IN ('api_getsongbpm', 'api_musicbrainz', 'heuristic', 'masato_input', 'unknown')),
   related_work_tags TEXT, -- JSON配列文字列（アニメ・ドラマ等タイアップ）
   related_work_source TEXT CHECK (related_work_source IN ('ai_estimated', 'masato_input', 'unknown')),
   youtube_video_id TEXT UNIQUE,

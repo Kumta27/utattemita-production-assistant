@@ -3,6 +3,7 @@ import { lookupBpmKeyGenre } from '../services/getsongbpm.js';
 import { lookupReleaseInfo, lookupGenreTags } from '../services/musicbrainz.js';
 import { searchCoverVideos, getVideoStatistics } from '../services/youtube.js';
 import { computePostValueScore } from '../services/scoring.js';
+import { detectVocalSynth } from '../services/vocalSynth.js';
 
 export function songsRouter(db) {
   const router = express.Router();
@@ -32,6 +33,19 @@ export function songsRouter(db) {
         if (mbGenres) {
           genres = mbGenres.genres;
           genreSource = 'api_musicbrainz';
+        }
+      }
+
+      // VOCALOID/UTAU曲は「feat. 可不」「シャルル/flower」のような表記で検出できることが多く、
+      // #ボカロ ハッシュタグに頼るより網羅性が高い（マサトの指摘、2026-07-29）。既存ジャンルには追記する。
+      const vocalSynth = detectVocalSynth(song.youtube_title_raw);
+      if (vocalSynth.detected) {
+        const existingGenres = genres || [];
+        if (!existingGenres.includes('VOCALOID/UTAU')) {
+          genres = [...existingGenres, 'VOCALOID/UTAU'];
+        }
+        if (genreSource === 'unknown') {
+          genreSource = 'heuristic';
         }
       }
 
