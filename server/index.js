@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getDb } from './db/init.js';
 import { researchRouter } from './routes/research.js';
+import { songsRouter } from './routes/songs.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -12,6 +13,7 @@ const db = getDb();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'public')));
 app.use('/api/research', researchRouter(db));
+app.use('/api/songs', songsRouter(db));
 
 // 起動確認用: DBが初期化できているか、必要なAPIキーが読み込めているかを返す
 app.get('/api/health', (req, res) => {
