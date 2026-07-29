@@ -10,6 +10,8 @@ Phase 0（データソースの技術的実現性調査）完了。Phase 1（MVP
 
 ## セットアップ
 
+必要環境: Node.js 22.13.0以上（`node:sqlite`が`--experimental-sqlite`フラグ無しで使えるバージョン）
+
 ```bash
 npm install
 cp .env.example .env   # YOUTUBE_API_KEY / GETSONGBPM_API_KEY を記入

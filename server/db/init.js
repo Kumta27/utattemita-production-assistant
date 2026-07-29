@@ -12,6 +12,7 @@ const SCHEMA_PATH = path.join(__dirname, 'schema.sql');
 export function getDb() {
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   const db = new DatabaseSync(DB_PATH);
+  db.exec('PRAGMA foreign_keys = ON;'); // SQLiteは接続ごとに明示有効化しないとFK制約が効かない
   db.exec('PRAGMA journal_mode = WAL;');
   const schema = fs.readFileSync(SCHEMA_PATH, 'utf-8');
   db.exec(schema);

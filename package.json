@@ -4,6 +4,9 @@
   "description": "歌ってみた制作アシスタント（初期版・選曲支援）",
   "type": "module",
   "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "dev": "node server/index.js"
   },
