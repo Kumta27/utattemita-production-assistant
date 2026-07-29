@@ -3,9 +3,64 @@
 <head>
   <meta charset="utf-8" />
   <title>歌ってみた制作アシスタント</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <h1>歌ってみた制作アシスタント（開発中）</h1>
-  <p>ここに画面ができていきます。まずは <a href="/api/health">/api/health</a> でサーバーとDBの起動を確認できます。</p>
+
+  <section>
+    <h2>流行曲を調査</h2>
+    <div class="controls">
+      <label>区分:
+        <select id="scope">
+          <option value="domestic">国内</option>
+          <option value="overseas_english">海外英語</option>
+          <option value="both">両方</option>
+        </select>
+      </label>
+      <label>件数: <input id="topN" type="number" value="10" min="1" max="20" style="width:4em" /></label>
+      <button id="runResearch">調査を開始</button>
+      <span id="researchStatus" class="small"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>調査結果（各曲の最新スナップショット）</h2>
+    <div class="controls">
+      <button id="reloadResults">一覧を更新</button>
+      <a href="/api/export/csv" download>CSVをダウンロード</a>
+    </div>
+    <table id="resultsTable">
+      <thead>
+        <tr>
+          <th>曲名 / アーティスト</th>
+          <th>区分</th>
+          <th>順位</th>
+          <th>再生数</th>
+          <th>BPM/キー</th>
+          <th>ジャンル</th>
+          <th>カバー</th>
+          <th>投稿価値スコア</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>候補曲</h2>
+    <div class="controls">
+      <button id="reloadCandidates">候補一覧を更新</button>
+    </div>
+    <table id="candidatesTable">
+      <thead>
+        <tr><th>曲名 / アーティスト</th><th>ステータス</th><th>メモ</th><th>更新日時</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <script src="app.js"></script>
 </body>
 </html>

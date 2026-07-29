@@ -95,5 +95,28 @@ export function researchRouter(db) {
     }
   });
 
+  // 各曲の最新スナップショットを一覧表示用に返す。
+  router.get('/latest', (req, res) => {
+    const rows = db
+      .prepare(
+        `SELECT
+          s.id AS song_id, s.title, s.artist, s.region_category,
+          s.bpm, s.bpm_source, s.key_of, s.key_source, s.genres, s.genre_source,
+          s.release_date, s.youtube_video_id,
+          sn.id AS snapshot_id, sn.rank_in_trending, sn.view_count, sn.growth_rate,
+          sn.cover_count_estimated, sn.competition_level,
+          sn.post_value_score, sn.valid_data_ratio, sn.missing_ratio,
+          sn.recommended_timing, sn.searched_at
+        FROM songs s
+        JOIN song_snapshots sn ON sn.id = (
+          SELECT id FROM song_snapshots WHERE song_id = s.id ORDER BY searched_at DESC LIMIT 1
+        )
+        ORDER BY sn.searched_at DESC, sn.rank_in_trending ASC`
+      )
+      .all();
+
+    res.json(rows);
+  });
+
   return router;
 }

@@ -3,6 +3,6 @@
 !.env.example
 node_modules/
 .DS_Store
-.claude/
+.claude/settings.local.json
 data/*.db
 data/*.db-*
