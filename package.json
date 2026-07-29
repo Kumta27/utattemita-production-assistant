@@ -1,0 +1,14 @@
+{
+  "name": "utattemita-production-assistant",
+  "version": "0.1.0",
+  "description": "歌ってみた制作アシスタント（初期版・選曲支援）",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "node server/index.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2"
+  }
+}

@@ -6,7 +6,25 @@
 
 ## Status
 
-現在Phase 0（データソースの技術的実現性調査）を終え、Phase 1（MVP開発）の準備段階です。
+Phase 0（データソースの技術的実現性調査）完了。Phase 1（MVP開発）着手中。サーバー・DBの土台が動作確認済みです。
+
+## セットアップ
+
+```bash
+npm install
+cp .env.example .env   # YOUTUBE_API_KEY / GETSONGBPM_API_KEY を記入
+npm run dev
+```
+
+起動後、`http://localhost:3000/api/health` でサーバーとDBの初期化状態、APIキーの読み込み状況を確認できます。
+
+## 技術構成
+
+- Node.js + Express（サーバー）
+- SQLite（[node:sqlite](https://nodejs.org/api/sqlite.html) 組み込みモジュールを使用。フォルダ名に含まれる括弧でネイティブビルドが壊れるため、ビルド不要な組み込み版を採用）
+- 素のHTML/CSS/JS（画面）
+
+データモデルは `server/db/schema.sql` を参照。
 
 ## Data Sources / Credits
 
