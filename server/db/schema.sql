@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS songs (
   karaoke_source TEXT CHECK (karaoke_source IN ('description_mention', 'video_search', 'masato_input', 'unknown')),
   youtube_video_id TEXT UNIQUE,
   youtube_title_raw TEXT, -- YouTube動画タイトルの生データ（artist/title分割は推測のため参照用に保持）
+  -- youtube_published_at: 動画がYouTubeに投稿された日時。原曲投稿からどれだけ早くカバーを出せたかという
+  -- 「歌ってみたのスピード感」の判断材料になるため保存する（マサトの指摘、2026-07-30）。
+  -- release_date（MusicBrainz等の公式リリース日）とは別物として扱う。
+  youtube_published_at TEXT,
   musicbrainz_id TEXT,
   getsongbpm_id TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -92,6 +96,9 @@ CREATE TABLE IF NOT EXISTS candidates (
   ),
   masato_feedback TEXT,
   memo TEXT,
+  -- tags: マサトが候補曲を自分で整理するための自由入力タグ（JSON配列文字列、例: ["ボカロ","ジャズ"]）。
+  -- songs.genres（GetSongBPM/MusicBrainzの自動取得ジャンル）とは目的が異なるため別列にする（2026-07-30）。
+  tags TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

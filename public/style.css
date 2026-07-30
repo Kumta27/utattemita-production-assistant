@@ -18,3 +18,4 @@ button { cursor: pointer; padding: 0.3rem 0.6rem; }
 .ratio-high { color: #080; }
 .small { font-size: 0.75rem; color: #666; }
 .status-select { font-size: 0.8rem; }
+.filter-toggle { border-left: 1px solid #ddd; padding-left: 0.75rem; }

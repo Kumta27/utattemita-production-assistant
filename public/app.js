@@ -39,16 +39,42 @@ function ratioClass(ratio) {
   return 'ratio-high';
 }
 
+// 「順位」が何を基準にした順位なのかを表示する（国内/海外は急上昇、ボカロは期間内の累計再生数順で
+// 基準が違うため、見間違いを防ぐ。マサトの指摘、2026-07-30）。
+function rankBasisLabel(momentumBasisJson) {
+  if (!momentumBasisJson) return '';
+  let basis;
+  try {
+    basis = JSON.parse(momentumBasisJson);
+  } catch {
+    return '';
+  }
+  if (basis.rank_basis === 'recent_popularity') {
+    const days = basis.rank_basis_window_days;
+    return days ? `（累計再生数・${days}日以内）` : '（累計再生数）';
+  }
+  return '（急上昇）';
+}
+
+// 投稿から何日経っているか（歌ってみたは早くカバーするスピード感が大事なため、マサトの指摘、2026-07-30）。
+function daysSincePublished(publishedAt) {
+  if (!publishedAt) return null;
+  const diffMs = Date.now() - new Date(publishedAt).getTime();
+  return Math.max(0, Math.floor(diffMs / (24 * 60 * 60 * 1000)));
+}
+
 async function runResearch() {
-  const scope = document.getElementById('scope').value;
+  const isVocaloid = document.getElementById('vocaloidFilter').checked;
+  const scope = isVocaloid ? 'vocaloid' : document.getElementById('scope').value;
   const topN = Number(document.getElementById('topN').value) || 10;
+  const vocaloidWindowDays = Number(document.getElementById('vocaloidWindowDays').value);
   const statusEl = document.getElementById('researchStatus');
   statusEl.textContent = '調査中...';
 
   const res = await fetch('/api/research/run', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ scope, topN }),
+    body: JSON.stringify({ scope, topN, vocaloidWindowDays }),
   });
   const data = await res.json();
   statusEl.textContent = res.ok ? `${data.count}曲を取得しました` : `エラー: ${data.error}`;
@@ -82,10 +108,16 @@ async function loadResults() {
           ? '<br /><span class="small">（推測）</span>'
           : '';
 
+    const daysSince = daysSincePublished(row.youtube_published_at);
+    const publishedLabel = row.youtube_published_at
+      ? `${escapeHtml(row.youtube_published_at.slice(0, 10))}<br /><span class="small">${daysSince}日前</span>`
+      : '未取得';
+
     tr.innerHTML = `
       <td>${escapeHtml(row.title)}<br /><span class="small">${escapeHtml(row.artist)}</span></td>
       <td>${regionLabel}${regionNote}</td>
-      <td>${row.rank_in_trending ?? '-'}</td>
+      <td>${row.rank_in_trending ?? '-'}<br /><span class="small">${rankBasisLabel(row.momentum_basis)}</span></td>
+      <td>${publishedLabel}</td>
       <td>${row.view_count?.toLocaleString() ?? '-'}</td>
       <td>${bpmKey}</td>
       <td>${genres}${vocalSynthNote}</td>
@@ -141,15 +173,47 @@ async function saveCandidateStatus(songId, status) {
   await loadCandidates();
 }
 
+// 候補曲データはタグ絞り込みのため一旦メモリに保持し、フィルター変更時は再取得せず再描画する。
+let candidatesData = [];
+
+function parseTags(row) {
+  if (!row.tags) return [];
+  try {
+    return JSON.parse(row.tags);
+  } catch {
+    return [];
+  }
+}
+
+// タグ絞り込みのselectを、実際に付いているタグの一覧から作り直す（選択中の値は維持する）。
+function renderCandidateTagFilter() {
+  const select = document.getElementById('candidateTagFilter');
+  const current = select.value;
+  const allTags = new Set();
+  for (const row of candidatesData) {
+    for (const tag of parseTags(row)) allTags.add(tag);
+  }
+  select.innerHTML = '<option value="">すべて</option>';
+  for (const tag of Array.from(allTags).sort()) {
+    const opt = document.createElement('option');
+    opt.value = tag;
+    opt.textContent = tag;
+    select.appendChild(opt);
+  }
+  select.value = allTags.has(current) ? current : '';
+}
+
 // 候補に保存した曲だけ、カバー動画・カラオケ音源の有無を個別に調査するボタンを出す
 // （マサトの指摘: 比較検討中の全曲ではなく、絞り込んだ候補だけ高コストな検索をかけたい、2026-07-29）。
-async function loadCandidates() {
-  const res = await fetch('/api/candidates');
-  const rows = await res.json();
+function renderCandidates() {
+  const filterTag = document.getElementById('candidateTagFilter').value;
   const tbody = document.querySelector('#candidatesTable tbody');
   tbody.innerHTML = '';
 
-  for (const row of rows) {
+  for (const row of candidatesData) {
+    const tags = parseTags(row);
+    if (filterTag && !tags.includes(filterTag)) continue;
+
     const tr = document.createElement('tr');
     const score = row.post_value_score != null ? row.post_value_score : '-';
     const ratio = row.valid_data_ratio != null ? `${Math.round(row.valid_data_ratio * 100)}%` : '-';
@@ -172,11 +236,35 @@ async function loadCandidates() {
         <button data-action="karaoke-research" data-song-id="${row.song_id}">カラオケ音源を調査</button>
       </td>
       <td class="small candidate-error" data-song-id="${row.song_id}"></td>
+      <td>
+        <input type="text" class="tag-input" data-song-id="${row.song_id}"
+          value="${escapeHtml(tags.join(', '))}" placeholder="タグ (カンマ区切り)" />
+      </td>
       <td>${escapeHtml(row.memo ?? '')}</td>
       <td class="small">${escapeHtml(row.updated_at)}</td>
     `;
     tbody.appendChild(tr);
   }
+}
+
+async function loadCandidates() {
+  const res = await fetch('/api/candidates');
+  candidatesData = await res.json();
+  renderCandidateTagFilter();
+  renderCandidates();
+}
+
+async function saveCandidateTags(songId, rawValue) {
+  const tags = rawValue
+    .split(',')
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0);
+  await fetch('/api/candidates', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ songId, tags }),
+  });
+  await loadCandidates();
 }
 
 async function investigateCandidate(songId, action, buttonEl, label) {
@@ -203,8 +291,15 @@ async function investigateCandidate(songId, action, buttonEl, label) {
 }
 
 document.getElementById('runResearch').addEventListener('click', runResearch);
+// ボカロ音源検索は地域チャートとは別の検索方式なので、チェック中は「区分」選択を無効化して排他を明示し、
+// 代わりに期間選択（累計再生数の集計期間）を有効化する
+document.getElementById('vocaloidFilter').addEventListener('change', (e) => {
+  document.getElementById('scope').disabled = e.target.checked;
+  document.getElementById('vocaloidWindowDays').disabled = !e.target.checked;
+});
 document.getElementById('reloadResults').addEventListener('click', loadResults);
 document.getElementById('reloadCandidates').addEventListener('click', loadCandidates);
+document.getElementById('candidateTagFilter').addEventListener('change', renderCandidates);
 
 document.querySelector('#resultsTable tbody').addEventListener('click', (e) => {
   if (e.target.dataset.action === 'analyze') {
@@ -225,6 +320,12 @@ document.querySelector('#candidatesTable tbody').addEventListener('click', (e) =
     investigateCandidate(e.target.dataset.songId, 'karaoke-research', e.target, 'カラオケ音源調査');
   }
 });
+// タグ入力欄からフォーカスが外れたタイミングで保存する（1文字ごとの通信を避けるため）。
+document.querySelector('#candidatesTable tbody').addEventListener('blur', (e) => {
+  if (e.target.classList.contains('tag-input')) {
+    saveCandidateTags(e.target.dataset.songId, e.target.value);
+  }
+}, true);
 
 loadResults();
 loadCandidates();
