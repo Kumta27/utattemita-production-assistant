@@ -35,13 +35,14 @@ export function candidatesRouter(db) {
 
   // 既存なら更新、無ければ新規作成（song_idはUNIQUE）。
   router.post('/', (req, res) => {
-    const { songId, status, masatoFeedback, memo } = req.body;
+    const { songId, status, masatoFeedback, memo, tags } = req.body;
     if (!songId) {
       return res.status(400).json({ error: 'songId is required' });
     }
     if (status && !VALID_STATUSES.includes(status)) {
       return res.status(400).json({ error: `status must be one of: ${VALID_STATUSES.join(', ')}` });
     }
+    const tagsJson = tags ? JSON.stringify(tags) : null;
 
     const existing = db.prepare('SELECT * FROM candidates WHERE song_id = ?').get(songId);
 
@@ -51,14 +52,15 @@ export function candidatesRouter(db) {
           status = COALESCE(?, status),
           masato_feedback = COALESCE(?, masato_feedback),
           memo = COALESCE(?, memo),
+          tags = COALESCE(?, tags),
           updated_at = datetime('now')
         WHERE song_id = ?`
-      ).run(status ?? null, masatoFeedback ?? null, memo ?? null, songId);
+      ).run(status ?? null, masatoFeedback ?? null, memo ?? null, tagsJson, songId);
     } else {
       db.prepare(
-        `INSERT INTO candidates (song_id, status, masato_feedback, memo)
-         VALUES (?, ?, ?, ?)`
-      ).run(songId, status || 'unconfirmed', masatoFeedback ?? null, memo ?? null);
+        `INSERT INTO candidates (song_id, status, masato_feedback, memo, tags)
+         VALUES (?, ?, ?, ?, ?)`
+      ).run(songId, status || 'unconfirmed', masatoFeedback ?? null, memo ?? null, tagsJson);
     }
 
     const result = db

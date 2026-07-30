@@ -51,19 +51,21 @@ export async function fetchTrendingMusic(regionCode, maxResults = 20) {
 // ただしYouTube検索はタイトル完全一致ではなく、IA/Rin/Len/Luka/flower/Una等は一般的な人名・単語
 // としても使われるため、検索結果をそのまま採用すると無関係な動画が混ざる（Codexレビュー指摘、2026-07-29）。
 // タイトルにdetectVocalSynthを再適用し、実際に音源名を含む動画だけを採用する。
-// 直近180日・再生数順で、今の人気候補を拾う想定（あくまで「直近人気」であり「急上昇」ではない。
-// 急上昇スコアには使わないこと。Codexレビュー指摘、2026-07-29）。
+// 直近N日・再生数順で、今の人気候補を拾う想定（あくまで「期間内の累計再生数順」であり「急上昇」ではない。
+// 急上昇スコアには使わないこと。Codexレビュー指摘、2026-07-29）。期間を無制限にすると、
+// 何年も前の定番曲（既にカバーが飽和している曲）ばかりが上位を占め、「早くカバーするスピード感」という
+// 目的と相性が悪くなるため、必ず期間を区切って使う（マサトの指摘、2026-07-30）。
 // quota消費: search.listは2026年6月のgranular quota移行後、Search Queries専用枠で1call=1unit。
 // 既定上限は100calls/dayで、他のendpoint向け10,000units/dayとは別枠（Codexレビュー指摘、2026-07-30。
 // 公式: https://developers.google.com/youtube/v3/determine_quota_cost）。
-export async function searchVocaloidTrending(maxResults = 20) {
+export async function searchVocaloidTrending(maxResults = 20, windowDays = 180) {
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (!apiKey) {
     throw new Error('YOUTUBE_API_KEY is not set');
   }
 
   const query = getVocalSynthNames().join('|');
-  const publishedAfter = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString();
+  const publishedAfter = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000).toISOString();
 
   const url = new URL('https://www.googleapis.com/youtube/v3/search');
   url.searchParams.set('part', 'snippet');
@@ -107,6 +109,7 @@ export async function searchVocaloidTrending(maxResults = 20) {
     likeCount: 0,
     vocalSynthMatchedName: matchedName,
     rankBasis: 'recent_popularity', // 急上昇順ではなく直近公開分の人気順であることを明示（スコア計算側で参照）
+    rankBasisWindowDays: windowDays, // 表示側で「累計再生数・N日以内」と根拠を示すために保持
   }));
 }
 

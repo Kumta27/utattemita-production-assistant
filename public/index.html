@@ -16,11 +16,18 @@
           <option value="domestic">国内</option>
           <option value="overseas_english">海外英語</option>
           <option value="both">両方</option>
-          <option value="vocaloid">ボカロ（音源名で直接検索）</option>
         </select>
       </label>
       <label>件数: <input id="topN" type="number" value="10" min="1" max="20" style="width:4em" /></label>
       <button id="runResearch">調査を開始</button>
+      <label class="filter-toggle"><input id="vocaloidFilter" type="checkbox" /> ボカロ音源で検索</label>
+      <label>期間:
+        <select id="vocaloidWindowDays" disabled>
+          <option value="90">90日以内</option>
+          <option value="180" selected>180日以内</option>
+          <option value="365">365日以内</option>
+        </select>
+      </label>
       <span id="researchStatus" class="small"></span>
     </div>
   </section>
@@ -37,6 +44,7 @@
           <th>曲名 / アーティスト</th>
           <th>区分</th>
           <th>順位</th>
+          <th>投稿日</th>
           <th>再生数</th>
           <th>BPM/キー</th>
           <th>ジャンル</th>
@@ -52,6 +60,11 @@
     <h2>候補曲</h2>
     <div class="controls">
       <button id="reloadCandidates">候補一覧を更新</button>
+      <label>タグで絞り込み:
+        <select id="candidateTagFilter">
+          <option value="">すべて</option>
+        </select>
+      </label>
     </div>
     <table id="candidatesTable">
       <thead>
@@ -62,6 +75,7 @@
           <th>カバー</th>
           <th>カラオケ</th>
           <th></th>
+          <th>タグ</th>
           <th>メモ</th>
           <th>更新日時</th>
         </tr>
