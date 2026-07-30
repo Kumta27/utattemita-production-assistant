@@ -21,6 +21,11 @@ function clip(value, min, max) {
 }
 
 function scoreBreakout(snapshot, topN) {
+  // fetch_regionがnull（例: ボカロ検索は「直近180日の人気順」であり急上昇順ではない）の場合、
+  // rank_in_trendingを急上昇度の根拠にしない。急上昇性を測るには同じ検索の再訪問によるgrowth_rate
+  // （momentumスコア）を使う（Codexレビュー指摘、2026-07-29: 初回は人気候補として扱い、
+  // 履歴ができてから勢いを評価する、という既存の「予測でなく実績ベース」方針に合わせる）。
+  if (snapshot.fetch_region == null) return null;
   if (snapshot.rank_in_trending == null) return null;
   return clip(((topN - snapshot.rank_in_trending + 1) / topN) * 100, 0, 100);
 }

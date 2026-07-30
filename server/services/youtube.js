@@ -1,4 +1,4 @@
-import { getVocalSynthNames } from './vocalSynth.js';
+import { getVocalSynthNames, detectVocalSynth } from './vocalSynth.js';
 
 const MUSIC_CATEGORY_ID = '10';
 
@@ -48,7 +48,13 @@ export async function fetchTrendingMusic(regionCode, maxResults = 20) {
 
 // ボカロ/UTAU曲は#ボカロ 等のハッシュタグを付けない投稿者も多いため（マサトの実地観察、2026-07-29）、
 // 既知の音源名リスト（vocal_synth_names.json、タイトル判定と同じ情報源）をそのまま検索クエリに使う。
-// 直近180日・再生数順で、今狙い目の急上昇ボカロ曲を拾う想定。100unit/回。
+// ただしYouTube検索はタイトル完全一致ではなく、IA/Rin/Len/Luka/flower/Una等は一般的な人名・単語
+// としても使われるため、検索結果をそのまま採用すると無関係な動画が混ざる（Codexレビュー指摘、2026-07-29）。
+// タイトルにdetectVocalSynthを再適用し、実際に音源名を含む動画だけを採用する。
+// 直近180日・再生数順で、今の人気候補を拾う想定（あくまで「直近人気」であり「急上昇」ではない。
+// 急上昇スコアには使わないこと。Codexレビュー指摘、2026-07-29）。
+// quota消費: search.listは100unit/回だが、2026年6月からunitとは別に「検索呼び出し回数」専用の
+// 上限（1日あたり約100回、他のunit残量とは独立）が新設されている点に注意。
 export async function searchVocaloidTrending(maxResults = 20) {
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (!apiKey) {
@@ -65,7 +71,7 @@ export async function searchVocaloidTrending(maxResults = 20) {
   url.searchParams.set('videoCategoryId', MUSIC_CATEGORY_ID);
   url.searchParams.set('order', 'viewCount');
   url.searchParams.set('publishedAfter', publishedAfter);
-  url.searchParams.set('maxResults', String(Math.min(maxResults * 2, 50)));
+  url.searchParams.set('maxResults', '50'); // 検証で絞り込まれる分、取得できる上限まで多めに取る
   url.searchParams.set('key', apiKey);
 
   const res = await fetch(url);
@@ -75,23 +81,37 @@ export async function searchVocaloidTrending(maxResults = 20) {
     throw new Error(`YouTube API error: ${data.error.message}`);
   }
 
-  const items = (data.items || []).slice(0, maxResults);
-  const stats = await getVideoStatistics(items.map((item) => item.id.videoId));
+  // 検索でヒットしただけでは音源名を含む保証がないため、タイトルで再検証し、検出できたものだけ採用する。
+  const verified = [];
+  for (const item of data.items || []) {
+    const titleRaw = decodeHtmlEntities(item.snippet.title);
+    const vocalSynth = detectVocalSynth(titleRaw);
+    if (vocalSynth.detected) {
+      verified.push({ item, titleRaw, matchedName: vocalSynth.matchedName });
+    }
+  }
 
-  return items.map((item, index) => ({
+  const items = verified.slice(0, maxResults);
+  const stats = await getVideoStatistics(items.map(({ item }) => item.id.videoId));
+
+  return items.map(({ item, titleRaw, matchedName }, index) => ({
     rank: index + 1,
     videoId: item.id.videoId,
-    titleRaw: decodeHtmlEntities(item.snippet.title),
+    titleRaw,
     channelTitle: decodeHtmlEntities(item.snippet.channelTitle),
     description: item.snippet.description || '',
     tags: [],
     publishedAt: item.snippet.publishedAt,
     viewCount: stats[item.id.videoId] ?? 0,
     likeCount: 0,
+    vocalSynthMatchedName: matchedName,
+    rankBasis: 'recent_popularity', // 急上昇順ではなく直近公開分の人気順であることを明示（スコア計算側で参照）
   }));
 }
 
-// カバー動画の検索用（100unit/回と高コストなので、呼び出し側で上位候補のみに絞ること）。
+// カバー動画の検索用。search.listは100unit/回に加え、2026年6月から「検索呼び出し回数」専用の
+// 別枠上限（1日あたり約100回、他のunit残量とは独立）が新設されているため、呼び出し側で
+// 候補曲に絞ってから使うこと（Codexレビュー指摘、2026-07-29）。
 export async function searchCoverVideos(songTitle, artist, maxResults = 10) {
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (!apiKey) {
@@ -132,7 +152,7 @@ export async function searchCoverVideos(songTitle, artist, maxResults = 10) {
   }));
 }
 
-// カラオケ/オフボーカル音源の検索用（歌ってみた検索と同じく100unit/回）。
+// カラオケ/オフボーカル音源の検索用（歌ってみた検索と同じくsearch.list、100unit/回＋検索呼び出し回数の別枠上限あり）。
 export async function searchKaraokeVideos(songTitle, artist, maxResults = 10) {
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (!apiKey) {

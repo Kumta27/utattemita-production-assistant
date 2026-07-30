@@ -26,8 +26,12 @@ export function parseArtistTitle(titleRaw, channelTitle) {
 // 一方、タイトル/アーティスト名に日本語文字が含まれることは、どの検索経由でも日本発の楽曲である
 // 強い根拠になるため、fetchRegionに関わらずdomestic判定に使う（ボカロ検索などJP/US以外の
 // 取得経路にも対応するための簡略化、2026-07-29）。
-// 2020-07-29 追記: マサトの利用実績から、この分類自体の確定操作（Masato確認）はMVPでは不要と判断し、
+// 2026-07-29 追記: マサトの利用実績から、この分類自体の確定操作（Masato確認）はMVPでは不要と判断し、
 // 参考情報としてのみ表示する運用に変更。分類ロジック自体は変えていない。
+// 2026-07-30 追記（Codexレビュー指摘）: fetchRegion要件を外したことで、海外検索・ボカロ検索でも
+// 日本語文字だけでdomestic推測が付く範囲が広がった（日本語カバー、海外制作者の日本語曲等の誤検出リスク）。
+// 参考表示のみで済んでいる間は許容するが、region_categoryは検索結果の絞り込みやスコア計算には
+// 使わないこと（server/services/scoring.jsは実際にこのフィールドを参照していない）。
 const JAPANESE_CHAR_PATTERN = /[぀-ゟ゠-ヿ一-龯]/; // ひらがな/カタカナ/漢字
 
 export function guessRegionCategory({ titleRaw, artist }) {

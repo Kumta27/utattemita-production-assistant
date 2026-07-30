@@ -97,6 +97,8 @@ export function researchRouter(db) {
               prev_rank: prevSnapshot?.rank_in_trending ?? null,
               prev_view_count: prevSnapshot?.view_count ?? null,
               parse_confidence: parseConfidence,
+              rank_basis: video.rankBasis ?? 'official_chart', // ボカロ検索は'recent_popularity'（急上昇順ではない）
+              vocal_synth_matched_name: video.vocalSynthMatchedName ?? null,
             })
           );
 
