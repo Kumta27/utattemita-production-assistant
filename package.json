@@ -1,6 +1,6 @@
 {
   "name": "utattemita-production-assistant",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "歌ってみた制作アシスタント（初期版・選曲支援）",
   "type": "module",
   "private": true,
