@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS songs (
   -- 「歌ってみたのスピード感」の判断材料になるため保存する（マサトの指摘、2026-07-30）。
   -- release_date（MusicBrainz等の公式リリース日）とは別物として扱う。
   youtube_published_at TEXT,
+  thumbnail_url TEXT, -- サムネイル画像URL（曲のイメージを掴みやすくするため、マサトの指摘、2026-07-30）
   musicbrainz_id TEXT,
   getsongbpm_id TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),

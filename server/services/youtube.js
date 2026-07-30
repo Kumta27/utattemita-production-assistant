@@ -10,6 +10,12 @@ function decodeHtmlEntities(text) {
   return text.replace(/&amp;|&#39;|&quot;|&lt;|&gt;/g, (entity) => HTML_ENTITIES[entity]);
 }
 
+// 曲のイメージを掴みやすくするためのサムネイル画像URL（マサトの指摘、2026-07-30）。
+// defaultサイズ（120x90）は一覧表示に十分な大きさで、他サイズより取得できない動画が少ない。
+function extractThumbnailUrl(snippet) {
+  return snippet.thumbnails?.default?.url ?? snippet.thumbnails?.medium?.url ?? null;
+}
+
 // YouTube Data APIの急上昇（mostPopular）から音楽カテゴリのみ取得。
 // 1回1unit（無料枠10,000units/日のうちごく僅か）。
 export async function fetchTrendingMusic(regionCode, maxResults = 20) {
@@ -41,6 +47,7 @@ export async function fetchTrendingMusic(regionCode, maxResults = 20) {
     description: item.snippet.description || '',
     tags: item.snippet.tags || [],
     publishedAt: item.snippet.publishedAt,
+    thumbnailUrl: extractThumbnailUrl(item.snippet),
     viewCount: Number(item.statistics?.viewCount ?? 0),
     likeCount: Number(item.statistics?.likeCount ?? 0),
   }));
@@ -105,6 +112,7 @@ export async function searchVocaloidTrending(maxResults = 20, windowDays = 180) 
     description: item.snippet.description || '',
     tags: [],
     publishedAt: item.snippet.publishedAt,
+    thumbnailUrl: extractThumbnailUrl(item.snippet),
     viewCount: stats[item.id.videoId] ?? 0,
     likeCount: 0,
     vocalSynthMatchedName: matchedName,

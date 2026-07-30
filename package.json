@@ -8,7 +8,8 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "dev": "node server/index.js"
+    "dev": "node server/index.js",
+    "test": "node --test server/services/*.test.js"
   },
   "dependencies": {
     "dotenv": "^16.4.5",

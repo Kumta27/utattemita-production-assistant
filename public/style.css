@@ -19,3 +19,6 @@ button { cursor: pointer; padding: 0.3rem 0.6rem; }
 .small { font-size: 0.75rem; color: #666; }
 .status-select { font-size: 0.8rem; }
 .filter-toggle { border-left: 1px solid #ddd; padding-left: 0.75rem; }
+.run-block { margin-bottom: 2rem; }
+.run-block h3 { font-size: 0.95rem; margin: 1rem 0 0.5rem; }
+.thumb { width: 80px; height: auto; border-radius: 4px; display: block; }
