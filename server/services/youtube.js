@@ -1,4 +1,14 @@
+import { getVocalSynthNames } from './vocalSynth.js';
+
 const MUSIC_CATEGORY_ID = '10';
+
+// YouTube APIはタイトル中の記号をHTMLエンティティで返すことがある（例: &#39; &quot; &amp;）。
+// 表示・タイトル解析どちらにも影響するため、取得直後にデコードしておく。
+const HTML_ENTITIES = { '&amp;': '&', '&#39;': "'", '&quot;': '"', '&lt;': '<', '&gt;': '>' };
+function decodeHtmlEntities(text) {
+  if (!text) return text;
+  return text.replace(/&amp;|&#39;|&quot;|&lt;|&gt;/g, (entity) => HTML_ENTITIES[entity]);
+}
 
 // YouTube Data APIの急上昇（mostPopular）から音楽カテゴリのみ取得。
 // 1回1unit（無料枠10,000units/日のうちごく僅か）。
@@ -26,13 +36,58 @@ export async function fetchTrendingMusic(regionCode, maxResults = 20) {
   return (data.items || []).map((item, index) => ({
     rank: index + 1,
     videoId: item.id,
-    titleRaw: item.snippet.title,
-    channelTitle: item.snippet.channelTitle,
+    titleRaw: decodeHtmlEntities(item.snippet.title),
+    channelTitle: decodeHtmlEntities(item.snippet.channelTitle),
     description: item.snippet.description || '',
     tags: item.snippet.tags || [],
     publishedAt: item.snippet.publishedAt,
     viewCount: Number(item.statistics?.viewCount ?? 0),
     likeCount: Number(item.statistics?.likeCount ?? 0),
+  }));
+}
+
+// ボカロ/UTAU曲は#ボカロ 等のハッシュタグを付けない投稿者も多いため（マサトの実地観察、2026-07-29）、
+// 既知の音源名リスト（vocal_synth_names.json、タイトル判定と同じ情報源）をそのまま検索クエリに使う。
+// 直近180日・再生数順で、今狙い目の急上昇ボカロ曲を拾う想定。100unit/回。
+export async function searchVocaloidTrending(maxResults = 20) {
+  const apiKey = process.env.YOUTUBE_API_KEY;
+  if (!apiKey) {
+    throw new Error('YOUTUBE_API_KEY is not set');
+  }
+
+  const query = getVocalSynthNames().join('|');
+  const publishedAfter = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString();
+
+  const url = new URL('https://www.googleapis.com/youtube/v3/search');
+  url.searchParams.set('part', 'snippet');
+  url.searchParams.set('q', query);
+  url.searchParams.set('type', 'video');
+  url.searchParams.set('videoCategoryId', MUSIC_CATEGORY_ID);
+  url.searchParams.set('order', 'viewCount');
+  url.searchParams.set('publishedAfter', publishedAfter);
+  url.searchParams.set('maxResults', String(Math.min(maxResults * 2, 50)));
+  url.searchParams.set('key', apiKey);
+
+  const res = await fetch(url);
+  const data = await res.json();
+
+  if (data.error) {
+    throw new Error(`YouTube API error: ${data.error.message}`);
+  }
+
+  const items = (data.items || []).slice(0, maxResults);
+  const stats = await getVideoStatistics(items.map((item) => item.id.videoId));
+
+  return items.map((item, index) => ({
+    rank: index + 1,
+    videoId: item.id.videoId,
+    titleRaw: decodeHtmlEntities(item.snippet.title),
+    channelTitle: decodeHtmlEntities(item.snippet.channelTitle),
+    description: item.snippet.description || '',
+    tags: [],
+    publishedAt: item.snippet.publishedAt,
+    viewCount: stats[item.id.videoId] ?? 0,
+    likeCount: 0,
   }));
 }
 
@@ -71,8 +126,8 @@ export async function searchCoverVideos(songTitle, artist, maxResults = 10) {
 
   return items.map((item) => ({
     videoId: item.id.videoId,
-    title: item.snippet.title,
-    channelTitle: item.snippet.channelTitle,
+    title: decodeHtmlEntities(item.snippet.title),
+    channelTitle: decodeHtmlEntities(item.snippet.channelTitle),
     publishedAt: item.snippet.publishedAt,
   }));
 }
@@ -108,8 +163,8 @@ export async function searchKaraokeVideos(songTitle, artist, maxResults = 10) {
 
   return items.map((item) => ({
     videoId: item.id.videoId,
-    title: item.snippet.title,
-    channelTitle: item.snippet.channelTitle,
+    title: decodeHtmlEntities(item.snippet.title),
+    channelTitle: decodeHtmlEntities(item.snippet.channelTitle),
   }));
 }
 

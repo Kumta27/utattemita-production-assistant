@@ -1,11 +1,13 @@
 import express from 'express';
-import { fetchTrendingMusic } from '../services/youtube.js';
+import { fetchTrendingMusic, searchVocaloidTrending } from '../services/youtube.js';
 import { parseArtistTitle, guessRegionCategory } from '../services/songParser.js';
 
 const REGION_BY_SCOPE = {
   domestic: 'JP',
   overseas_english: 'US',
 };
+
+const VALID_SCOPES = ['domestic', 'overseas_english', 'both', 'vocaloid'];
 
 export function researchRouter(db) {
   const router = express.Router();
@@ -14,8 +16,8 @@ export function researchRouter(db) {
     const scope = req.body.scope || 'domestic';
     const topN = Number(req.body.topN) || 20;
 
-    if (scope !== 'domestic' && scope !== 'overseas_english' && scope !== 'both') {
-      return res.status(400).json({ error: "scope must be 'domestic', 'overseas_english', or 'both'" });
+    if (!VALID_SCOPES.includes(scope)) {
+      return res.status(400).json({ error: `scope must be one of: ${VALID_SCOPES.join(', ')}` });
     }
 
     const scopesToRun = scope === 'both' ? ['domestic', 'overseas_english'] : [scope];
@@ -23,8 +25,13 @@ export function researchRouter(db) {
 
     try {
       for (const singleScope of scopesToRun) {
-        const regionCode = REGION_BY_SCOPE[singleScope];
-        const videos = await fetchTrendingMusic(regionCode, topN);
+        // vocaloidスコープはJP/USのチャートではなく音源名での横断検索のため、fetch_regionはnull
+        // （マサトの指摘: ハッシュタグに頼らず既知の音源名で直接検索する方が網羅性が高い、2026-07-29）。
+        const regionCode = REGION_BY_SCOPE[singleScope] ?? null;
+        const videos =
+          singleScope === 'vocaloid'
+            ? await searchVocaloidTrending(topN)
+            : await fetchTrendingMusic(regionCode, topN);
 
         const runInsert = db
           .prepare('INSERT INTO research_runs (scope, top_n) VALUES (?, ?)')
@@ -39,7 +46,6 @@ export function researchRouter(db) {
           const { regionCategory, source } = guessRegionCategory({
             titleRaw: video.titleRaw,
             artist,
-            fetchRegion: regionCode,
           });
 
           let song = db
@@ -64,10 +70,11 @@ export function researchRouter(db) {
           }
 
           // JP順位とUS順位は別の母集団なので比較できない。同じfetch_regionの前回snapshotのみと比較する
-          // （Codexレビュー指摘、2026-07-29）。
+          // （Codexレビュー指摘、2026-07-29）。fetch_regionがnull（vocaloidスコープ）の場合も
+          // IS句でNULL同士を正しく比較する。
           const prevSnapshot = db
             .prepare(
-              `SELECT * FROM song_snapshots WHERE song_id = ? AND fetch_region = ? ORDER BY searched_at DESC LIMIT 1`
+              `SELECT * FROM song_snapshots WHERE song_id = ? AND fetch_region IS ? ORDER BY searched_at DESC LIMIT 1`
             )
             .get(song.id, regionCode);
 

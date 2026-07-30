@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS songs (
 CREATE TABLE IF NOT EXISTS research_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   run_at TEXT NOT NULL DEFAULT (datetime('now')),
-  scope TEXT NOT NULL CHECK (scope IN ('domestic', 'overseas_english', 'both')),
+  scope TEXT NOT NULL CHECK (scope IN ('domestic', 'overseas_english', 'both', 'vocaloid')),
   top_n INTEGER NOT NULL DEFAULT 20,
   notes TEXT
 );

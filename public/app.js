@@ -73,30 +73,22 @@ async function loadResults() {
     const score = row.post_value_score != null ? row.post_value_score : '-';
     const ratio = row.valid_data_ratio != null ? `${Math.round(row.valid_data_ratio * 100)}%` : '-';
     const regionLabel = REGION_LABELS[row.region_category] ?? row.region_category;
-    // ヒューリスティックによる推測はまだMasato未確認なので、確定値と見た目で区別する（Codexレビュー指摘、2026-07-29）。
+    // 国内/海外の分類はMasatoが確定する運用をやめ、参考情報としてのみ表示する
+    // （マサトの実利用を経て、確定操作は不要と判断、2026-07-29）。
     const regionNote =
       row.region_category === 'unclassified'
-        ? '<br /><span class="small">要確認</span>'
+        ? '<br /><span class="small">推測できず</span>'
         : row.region_category_source === 'heuristic'
           ? '<br /><span class="small">（推測）</span>'
           : '';
 
     tr.innerHTML = `
       <td>${escapeHtml(row.title)}<br /><span class="small">${escapeHtml(row.artist)}</span></td>
-      <td>
-        ${regionLabel}${regionNote}<br />
-        <select data-action="region" data-song-id="${row.song_id}" class="status-select">
-          <option value="">国内/海外英語を確定...</option>
-          <option value="domestic">国内</option>
-          <option value="overseas_english">海外英語</option>
-        </select>
-      </td>
+      <td>${regionLabel}${regionNote}</td>
       <td>${row.rank_in_trending ?? '-'}</td>
       <td>${row.view_count?.toLocaleString() ?? '-'}</td>
       <td>${bpmKey}</td>
       <td>${genres}${vocalSynthNote}</td>
-      <td>${row.cover_count_estimated ?? '未調査'} (${row.competition_level ?? '-'})<br /><span class="small">※検索上位10件のサンプルであり全数ではない</span></td>
-      <td>${escapeHtml(KARAOKE_LABELS[row.karaoke_available] ?? row.karaoke_available)}</td>
       <td><span class="score">${score}</span> <span class="${ratioClass(row.valid_data_ratio)}">(有効データ${ratio})</span></td>
       <td>
         <button data-action="analyze" data-song-id="${row.song_id}">詳しく分析</button>
@@ -120,6 +112,8 @@ async function postAndCheck(url, stepLabel) {
   return res.json();
 }
 
+// カバー動画・カラオケ調査は候補に保存した曲だけ個別に行う運用のため、ここではBPM/キー/ジャンルと
+// スコアのみ（マサトの指摘: 比較検討中の全曲に高コストな検索をかけると無駄が多い、2026-07-29）。
 async function analyzeSong(songId, buttonEl) {
   const errorEl = document.querySelector(`.analyze-error[data-song-id="${songId}"]`);
   errorEl.textContent = '';
@@ -127,8 +121,6 @@ async function analyzeSong(songId, buttonEl) {
   buttonEl.textContent = '分析中...';
   try {
     await postAndCheck(`/api/songs/${songId}/enrich`, 'BPM/キー/ジャンル取得');
-    await postAndCheck(`/api/songs/${songId}/cover-research`, 'カバー動画リサーチ');
-    await postAndCheck(`/api/songs/${songId}/karaoke-research`, 'カラオケ音源調査');
     await postAndCheck(`/api/songs/${songId}/score`, 'スコア計算');
     await loadResults();
   } catch (err) {
@@ -140,15 +132,6 @@ async function analyzeSong(songId, buttonEl) {
   }
 }
 
-async function saveRegionCategory(songId, regionCategory) {
-  await fetch(`/api/songs/${songId}/region-category`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ regionCategory }),
-  });
-  await loadResults();
-}
-
 async function saveCandidateStatus(songId, status) {
   await fetch('/api/candidates', {
     method: 'POST',
@@ -158,6 +141,8 @@ async function saveCandidateStatus(songId, status) {
   await loadCandidates();
 }
 
+// 候補に保存した曲だけ、カバー動画・カラオケ音源の有無を個別に調査するボタンを出す
+// （マサトの指摘: 比較検討中の全曲ではなく、絞り込んだ候補だけ高コストな検索をかけたい、2026-07-29）。
 async function loadCandidates() {
   const res = await fetch('/api/candidates');
   const rows = await res.json();
@@ -166,13 +151,54 @@ async function loadCandidates() {
 
   for (const row of rows) {
     const tr = document.createElement('tr');
+    const score = row.post_value_score != null ? row.post_value_score : '-';
+    const ratio = row.valid_data_ratio != null ? `${Math.round(row.valid_data_ratio * 100)}%` : '-';
+    const coverLabel =
+      row.cover_count_estimated != null
+        ? `${row.cover_count_estimated} (${row.competition_level ?? '-'})`
+        : '未調査';
+    const karaokeLabel = escapeHtml(KARAOKE_LABELS[row.karaoke_available] ?? row.karaoke_available);
+
     tr.innerHTML = `
       <td>${escapeHtml(row.title)}<br /><span class="small">${escapeHtml(row.artist)}</span></td>
       <td>${escapeHtml(STATUS_LABELS[row.status] ?? row.status)}</td>
+      <td><span class="score">${score}</span> <span class="${ratioClass(row.valid_data_ratio)}">(有効データ${ratio})</span></td>
+      <td>
+        ${coverLabel}<br />
+        <button data-action="cover-research" data-song-id="${row.song_id}">カバー動画を調査</button>
+      </td>
+      <td>
+        ${karaokeLabel}<br />
+        <button data-action="karaoke-research" data-song-id="${row.song_id}">カラオケ音源を調査</button>
+      </td>
+      <td class="small candidate-error" data-song-id="${row.song_id}"></td>
       <td>${escapeHtml(row.memo ?? '')}</td>
       <td class="small">${escapeHtml(row.updated_at)}</td>
     `;
     tbody.appendChild(tr);
+  }
+}
+
+async function investigateCandidate(songId, action, buttonEl, label) {
+  const errorEl = document.querySelector(`.candidate-error[data-song-id="${songId}"]`);
+  errorEl.textContent = '';
+  buttonEl.disabled = true;
+  const originalText = buttonEl.textContent;
+  buttonEl.textContent = '調査中...';
+  try {
+    await postAndCheck(`/api/songs/${songId}/${action}`, label);
+    if (action === 'cover-research') {
+      // カバー状況はスコアの需要/競合にも反映されるため、調査後は再計算する。
+      await postAndCheck(`/api/songs/${songId}/score`, 'スコア再計算');
+    }
+    await loadCandidates();
+    await loadResults();
+  } catch (err) {
+    errorEl.textContent = err.message;
+    errorEl.style.color = '#b00';
+  } finally {
+    buttonEl.disabled = false;
+    buttonEl.textContent = originalText;
   }
 }
 
@@ -189,8 +215,14 @@ document.querySelector('#resultsTable tbody').addEventListener('change', (e) => 
   if (e.target.dataset.action === 'status' && e.target.value) {
     saveCandidateStatus(e.target.dataset.songId, e.target.value);
   }
-  if (e.target.dataset.action === 'region' && e.target.value) {
-    saveRegionCategory(e.target.dataset.songId, e.target.value);
+});
+
+document.querySelector('#candidatesTable tbody').addEventListener('click', (e) => {
+  if (e.target.dataset.action === 'cover-research') {
+    investigateCandidate(e.target.dataset.songId, 'cover-research', e.target, 'カバー動画リサーチ');
+  }
+  if (e.target.dataset.action === 'karaoke-research') {
+    investigateCandidate(e.target.dataset.songId, 'karaoke-research', e.target, 'カラオケ音源調査');
   }
 });
 

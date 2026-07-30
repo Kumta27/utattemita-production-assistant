@@ -27,3 +27,8 @@ export function detectVocalSynth(titleRaw) {
   }
   return { detected: false, matchedName: null };
 }
+
+// ボカロ検索クエリの組み立てにも同じリストを使い回す（server/data/vocal_synth_names.json が唯一の情報源）。
+export function getVocalSynthNames() {
+  return VOCAL_SYNTH_NAMES;
+}
