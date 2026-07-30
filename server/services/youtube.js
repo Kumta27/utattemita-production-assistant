@@ -53,8 +53,9 @@ export async function fetchTrendingMusic(regionCode, maxResults = 20) {
 // タイトルにdetectVocalSynthを再適用し、実際に音源名を含む動画だけを採用する。
 // 直近180日・再生数順で、今の人気候補を拾う想定（あくまで「直近人気」であり「急上昇」ではない。
 // 急上昇スコアには使わないこと。Codexレビュー指摘、2026-07-29）。
-// quota消費: search.listは100unit/回だが、2026年6月からunitとは別に「検索呼び出し回数」専用の
-// 上限（1日あたり約100回、他のunit残量とは独立）が新設されている点に注意。
+// quota消費: search.listは2026年6月のgranular quota移行後、Search Queries専用枠で1call=1unit。
+// 既定上限は100calls/dayで、他のendpoint向け10,000units/dayとは別枠（Codexレビュー指摘、2026-07-30。
+// 公式: https://developers.google.com/youtube/v3/determine_quota_cost）。
 export async function searchVocaloidTrending(maxResults = 20) {
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (!apiKey) {
@@ -109,9 +110,9 @@ export async function searchVocaloidTrending(maxResults = 20) {
   }));
 }
 
-// カバー動画の検索用。search.listは100unit/回に加え、2026年6月から「検索呼び出し回数」専用の
-// 別枠上限（1日あたり約100回、他のunit残量とは独立）が新設されているため、呼び出し側で
-// 候補曲に絞ってから使うこと（Codexレビュー指摘、2026-07-29）。
+// カバー動画の検索用。search.listはSearch Queries専用枠で1call=1unit、既定上限100calls/day
+// （他endpoint向け10,000units/dayとは別枠）のため、呼び出し側で候補曲に絞ってから使うこと
+// （Codexレビュー指摘、2026-07-29／2026-07-30）。
 export async function searchCoverVideos(songTitle, artist, maxResults = 10) {
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (!apiKey) {
@@ -152,7 +153,7 @@ export async function searchCoverVideos(songTitle, artist, maxResults = 10) {
   }));
 }
 
-// カラオケ/オフボーカル音源の検索用（歌ってみた検索と同じくsearch.list、100unit/回＋検索呼び出し回数の別枠上限あり）。
+// カラオケ/オフボーカル音源の検索用（歌ってみた検索と同じくsearch.list、Search Queries専用枠で1call=1unit、既定100calls/day）。
 export async function searchKaraokeVideos(songTitle, artist, maxResults = 10) {
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (!apiKey) {
