@@ -23,8 +23,11 @@
       <label class="filter-toggle"><input id="vocaloidFilter" type="checkbox" /> ボカロ音源で検索</label>
       <label>期間:
         <select id="vocaloidWindowDays" disabled>
-          <option value="90">90日以内</option>
-          <option value="180" selected>180日以内</option>
+          <option value="1">1日以内</option>
+          <option value="7">7日以内</option>
+          <option value="30">30日以内</option>
+          <option value="90" selected>90日以内</option>
+          <option value="180">180日以内</option>
           <option value="365">365日以内</option>
         </select>
       </label>
@@ -33,27 +36,13 @@
   </section>
 
   <section>
-    <h2>調査結果（各曲の最新スナップショット）</h2>
+    <h2>調査結果</h2>
     <div class="controls">
       <button id="reloadResults">一覧を更新</button>
       <a href="/api/export/csv" download>CSVをダウンロード</a>
     </div>
-    <table id="resultsTable">
-      <thead>
-        <tr>
-          <th>曲名 / アーティスト</th>
-          <th>区分</th>
-          <th>順位</th>
-          <th>投稿日</th>
-          <th>再生数</th>
-          <th>BPM/キー</th>
-          <th>ジャンル</th>
-          <th>投稿価値スコア</th>
-          <th>操作</th>
-        </tr>
-      </thead>
-      <tbody></tbody>
-    </table>
+    <p class="small">調査を実行するたびに、その回の結果を1つの枠として表示します（急上昇順とボカロの累計再生数順など、基準が違う順位を混ぜないため）。</p>
+    <div id="resultsContainer"></div>
   </section>
 
   <section>
@@ -69,6 +58,7 @@
     <table id="candidatesTable">
       <thead>
         <tr>
+          <th></th>
           <th>曲名 / アーティスト</th>
           <th>ステータス</th>
           <th>投稿価値スコア</th>

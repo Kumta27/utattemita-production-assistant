@@ -19,7 +19,7 @@ export function candidatesRouter(db) {
     const rows = db
       .prepare(
         `SELECT c.*, s.id AS song_id, s.title, s.artist, s.region_category,
-          s.karaoke_available, s.karaoke_source,
+          s.karaoke_available, s.karaoke_source, s.thumbnail_url,
           sn.id AS snapshot_id, sn.cover_count_estimated, sn.competition_level,
           sn.post_value_score, sn.valid_data_ratio
          FROM candidates c

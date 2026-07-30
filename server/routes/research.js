@@ -10,7 +10,7 @@ const REGION_BY_SCOPE = {
 const VALID_SCOPES = ['domestic', 'overseas_english', 'both', 'vocaloid'];
 // ボカロ検索の「累計再生数順」対象期間。無制限にすると何年も前の定番曲ばかりが上位を占め、
 // 「早くカバーするスピード感」という目的と相性が悪くなるため、選べる期間を区切る（マサトの指摘、2026-07-30）。
-const VALID_VOCALOID_WINDOW_DAYS = [90, 180, 365];
+const VALID_VOCALOID_WINDOW_DAYS = [1, 7, 30, 90, 180, 365];
 
 export function researchRouter(db) {
   const router = express.Router();
@@ -65,16 +65,32 @@ export function researchRouter(db) {
             const insert = db
               .prepare(
                 `INSERT INTO songs
-                  (title, artist, region_category, region_category_source, youtube_video_id, youtube_title_raw, youtube_published_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)`
+                  (title, artist, region_category, region_category_source, youtube_video_id, youtube_title_raw, youtube_published_at, thumbnail_url)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
               )
-              .run(title, artist, regionCategory, source, video.videoId, video.titleRaw, video.publishedAt ?? null);
+              .run(
+                title,
+                artist,
+                regionCategory,
+                source,
+                video.videoId,
+                video.titleRaw,
+                video.publishedAt ?? null,
+                video.thumbnailUrl ?? null
+              );
             song = db.prepare('SELECT * FROM songs WHERE id = ?').get(insert.lastInsertRowid);
-          } else if (song.region_category === 'unclassified' && regionCategory !== 'unclassified') {
-            // 既存曲の分類が未確定で、今回の推測がより具体的なら上書きする（unclassifiedへの後退はしない）。
-            db.prepare(
-              `UPDATE songs SET region_category = ?, region_category_source = ?, updated_at = datetime('now') WHERE id = ?`
-            ).run(regionCategory, source, song.id);
+          } else {
+            // サムネイルは投稿者が差し替えることがあるため、再取得のたびに最新のURLへ更新する。
+            db.prepare(`UPDATE songs SET thumbnail_url = ?, updated_at = datetime('now') WHERE id = ?`).run(
+              video.thumbnailUrl ?? song.thumbnail_url,
+              song.id
+            );
+            if (song.region_category === 'unclassified' && regionCategory !== 'unclassified') {
+              // 既存曲の分類が未確定で、今回の推測がより具体的なら上書きする（unclassifiedへの後退はしない）。
+              db.prepare(
+                `UPDATE songs SET region_category = ?, region_category_source = ?, updated_at = datetime('now') WHERE id = ?`
+              ).run(regionCategory, source, song.id);
+            }
             song = db.prepare('SELECT * FROM songs WHERE id = ?').get(song.id);
           }
 
@@ -133,29 +149,62 @@ export function researchRouter(db) {
     }
   });
 
-  // 各曲の最新スナップショットを一覧表示用に返す。
+  // 過去の調査結果を、調査回（research_run）ごとにまとめて返す。
+  // 1つの表に全部混ぜると、急上昇順とボカロの累計再生数順のように基準が違う順位が混在して
+  // 分かりにくくなるため、調査を実行するたびに1ブロックとして分けて表示する（マサトの指摘、2026-07-30）。
+  // 際限なく増え続けるのを避けるため、直近RECENT_RUNS_LIMIT件までに絞る。
+  const RECENT_RUNS_LIMIT = 10;
+
   router.get('/latest', (req, res) => {
     const rows = db
       .prepare(
         `SELECT
+          rr.id AS research_run_id, rr.scope, rr.run_at, rr.top_n,
           s.id AS song_id, s.title, s.artist, s.region_category, s.region_category_source,
           s.bpm, s.bpm_source, s.key_of, s.key_source, s.genres, s.genre_source,
           s.vocal_synth_name, s.vocal_synth_source,
           s.karaoke_available, s.karaoke_source,
-          s.release_date, s.youtube_video_id, s.youtube_published_at,
+          s.release_date, s.youtube_video_id, s.youtube_published_at, s.thumbnail_url,
           sn.id AS snapshot_id, sn.fetch_region, sn.rank_in_trending, sn.view_count, sn.growth_rate,
           sn.cover_count_estimated, sn.competition_level, sn.momentum_basis,
           sn.post_value_score, sn.valid_data_ratio, sn.missing_ratio,
           sn.recommended_timing, sn.searched_at
-        FROM songs s
-        JOIN song_snapshots sn ON sn.id = (
-          SELECT id FROM song_snapshots WHERE song_id = s.id ORDER BY searched_at DESC LIMIT 1
+        FROM song_snapshots sn
+        JOIN research_runs rr ON rr.id = sn.research_run_id
+        JOIN songs s ON s.id = sn.song_id
+        WHERE sn.research_run_id IN (
+          SELECT id FROM research_runs ORDER BY run_at DESC LIMIT ?
         )
-        ORDER BY sn.searched_at DESC, sn.rank_in_trending ASC`
+        ORDER BY rr.run_at DESC, sn.rank_in_trending ASC`
       )
-      .all();
+      .all(RECENT_RUNS_LIMIT);
 
-    res.json(rows);
+    const runsById = new Map();
+    for (const row of rows) {
+      if (!runsById.has(row.research_run_id)) {
+        let rankBasis = 'official_chart';
+        let rankBasisWindowDays = null;
+        try {
+          const basis = JSON.parse(row.momentum_basis || '{}');
+          rankBasis = basis.rank_basis ?? rankBasis;
+          rankBasisWindowDays = basis.rank_basis_window_days ?? null;
+        } catch {
+          // momentum_basisが壊れていても基準ラベルなしで表示は続ける
+        }
+        runsById.set(row.research_run_id, {
+          researchRunId: row.research_run_id,
+          scope: row.scope,
+          runAt: row.run_at,
+          topN: row.top_n,
+          rankBasis,
+          rankBasisWindowDays,
+          songs: [],
+        });
+      }
+      runsById.get(row.research_run_id).songs.push(row);
+    }
+
+    res.json(Array.from(runsById.values()));
   });
 
   return router;
