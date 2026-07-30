@@ -13,12 +13,20 @@ const VALID_STATUSES = [
 export function candidatesRouter(db) {
   const router = express.Router();
 
+  // カバー動画・カラオケ調査は候補に入れた曲だけ個別に行う運用のため（マサトの指摘、2026-07-29）、
+  // 一覧に最新snapshotのカバー/スコア情報も一緒に返す。
   router.get('/', (req, res) => {
     const rows = db
       .prepare(
-        `SELECT c.*, s.title, s.artist, s.region_category
+        `SELECT c.*, s.id AS song_id, s.title, s.artist, s.region_category,
+          s.karaoke_available, s.karaoke_source,
+          sn.id AS snapshot_id, sn.cover_count_estimated, sn.competition_level,
+          sn.post_value_score, sn.valid_data_ratio
          FROM candidates c
          JOIN songs s ON s.id = c.song_id
+         LEFT JOIN song_snapshots sn ON sn.id = (
+           SELECT id FROM song_snapshots WHERE song_id = s.id ORDER BY searched_at DESC LIMIT 1
+         )
          ORDER BY c.updated_at DESC`
       )
       .all();

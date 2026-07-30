@@ -16,6 +16,7 @@
           <option value="domestic">国内</option>
           <option value="overseas_english">海外英語</option>
           <option value="both">両方</option>
+          <option value="vocaloid">ボカロ（音源名で直接検索）</option>
         </select>
       </label>
       <label>件数: <input id="topN" type="number" value="10" min="1" max="20" style="width:4em" /></label>
@@ -39,8 +40,6 @@
           <th>再生数</th>
           <th>BPM/キー</th>
           <th>ジャンル</th>
-          <th>カバー</th>
-          <th>カラオケ</th>
           <th>投稿価値スコア</th>
           <th>操作</th>
         </tr>
@@ -56,7 +55,16 @@
     </div>
     <table id="candidatesTable">
       <thead>
-        <tr><th>曲名 / アーティスト</th><th>ステータス</th><th>メモ</th><th>更新日時</th></tr>
+        <tr>
+          <th>曲名 / アーティスト</th>
+          <th>ステータス</th>
+          <th>投稿価値スコア</th>
+          <th>カバー</th>
+          <th>カラオケ</th>
+          <th></th>
+          <th>メモ</th>
+          <th>更新日時</th>
+        </tr>
       </thead>
       <tbody></tbody>
     </table>
